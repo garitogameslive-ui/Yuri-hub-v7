@@ -2,7 +2,10 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local ICON_ASSET_ID = "rbxassetid://81069588413317"
-local HUB_URL = "https://raw.githubusercontent.com/garitogameslive-ui/Yuri-Hub-v7/main/src/yurihubv7.lua"
+local HUB_URLS = {
+	"https://raw.githubusercontent.com/garitogameslive-ui/Yuri-hub-v7/main/src/yurihubv7.lua",
+	"https://raw.githubusercontent.com/garitogameslive-ui/Yuri-Hub-v7/main/src/yurihubv7.lua",
+}
 local LOAD_DURATION = 2.0
 
 local player = Players.LocalPlayer
@@ -129,19 +132,53 @@ tw:Play()
 tw.Completed:Wait()
 running = false
 
-local okSrc, src = pcall(function()
-	return game:HttpGet(HUB_URL .. "?t=" .. tostring(os.time()))
-end)
+local function fetchHub()
+	local lastErr = "404"
+	for _, url in ipairs(HUB_URLS) do
+		local ok, res = pcall(function()
+			return game:HttpGet(url .. "?t=" .. tostring(os.time()))
+		end)
+		if ok and type(res) == "string" and #res > 20 and not res:find("<!DOCTYPE html>", 1, true) then
+			return true, res, url
+		end
+		lastErr = url .. " -> " .. tostring(res)
+	end
+	return false, lastErr, ""
+end
 
-gui:Destroy()
+local okSrc, src, usedUrl = fetchHub()
+local compiled, compileErr = nil, nil
+if okSrc then
+	compiled, compileErr = loadstring(src)
+end
 
-if okSrc and type(src) == "string" and #src > 20 and not src:find("<!DOCTYPE html>", 1, true) then
-	local fn, err = loadstring(src)
-	if fn then
-		task.spawn(fn)
-	else
-		warn("[YuriHubV7] Erro de sintaxe: " .. tostring(err))
+-- Destroi o loading ANTES de rodar o hub (evita conflito com Destroying:Wait)
+if gui and gui.Parent then
+	gui:Destroy()
+end
+
+if compiled then
+	local okRun, runErr = pcall(compiled)
+	if not okRun then
+		warn("[YuriHubV7] Erro ao rodar (" .. usedUrl .. "): " .. tostring(runErr))
 	end
 else
-	warn("[YuriHubV7] Falha ao baixar yurihubv7.lua: " .. tostring(src))
+	warn("[YuriHubV7] Falha ao carregar hub: " .. tostring(compileErr or src))
+	local errGui = Instance.new("ScreenGui")
+	errGui.Name = "YuriHubV7_Error"
+	errGui.ResetOnSpawn = false
+	errGui.Parent = playerGui
+
+	local box = Instance.new("TextLabel")
+	box.Size = UDim2.new(0, 420, 0, 86)
+	box.Position = UDim2.new(0.5, -210, 0.5, -43)
+	box.BackgroundColor3 = Color3.fromRGB(33, 21, 49)
+	box.TextColor3 = Color3.fromRGB(247, 238, 255)
+	box.Font = Enum.Font.GothamBold
+	box.TextSize = 12
+	box.TextWrapped = true
+	box.Text = "Falha ao abrir yurihubv7.lua:\n" .. tostring(compileErr or src)
+	box.Parent = errGui
+	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
+	task.delay(6, function() if errGui.Parent then errGui:Destroy() end end)
 end
