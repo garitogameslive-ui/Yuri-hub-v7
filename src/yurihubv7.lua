@@ -2,7 +2,6 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
-local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local SoundService = game:GetService("SoundService")
@@ -12,7 +11,7 @@ local VirtualInputManager = game:GetService("VirtualInputManager")
 
 local ICON_ASSET_ID = "rbxassetid://81069588413317"
 local HUB_VERSION = "v7"
-local REPO_BASE_URL = "https://raw.githubusercontent.com/garitogameslive-ui/Yuri-Hub-v7/main/src/"
+local REPO_BASE_URL = "https://raw.githubusercontent.com/garitogameslive-ui/Yuri-hub-v7/main/src/"
 local GAMES_BASE_URL = REPO_BASE_URL .. "games/"
 local ANIM_BASE_URL = REPO_BASE_URL .. "anim/"
 local TOOLS_BASE_URL = REPO_BASE_URL .. "tools/"
@@ -70,14 +69,16 @@ local player = Players.LocalPlayer
 if not player then return end
 local playerGui = player:WaitForChild("PlayerGui")
 
-for _, name in ipairs({ "YuriHubV6", "YuriHubV7" }) do
+for _, name in ipairs({ "YuriHubV6", "YuriHubV7", "YuriHubV7_Error" }) do
 	local old = playerGui:FindFirstChild(name)
 	if old then old:Destroy() end
 end
 
 for _, name in ipairs({ "LoadingScreenYuriHubV6", "LoadingScreenYuriHubV7" }) do
 	local lGui = playerGui:FindFirstChild(name)
-	if lGui then lGui.Destroying:Wait() end
+	if lGui then
+		pcall(function() lGui.Destroying:Wait() end)
+	end
 end
 
 local savedConfig = { theme = "lilas", keybind = "F8", soundEnabled = true }
@@ -127,7 +128,7 @@ local soundEnabled = savedConfig.soundEnabled
 local clickSound = Instance.new("Sound")
 clickSound.SoundId = "rbxassetid://9118823101"
 clickSound.Volume = 0.25
-clickSound.Parent = SoundService
+pcall(function() clickSound.Parent = SoundService end)
 
 local function playClick()
 	if destroyed or not soundEnabled then return end
@@ -159,7 +160,9 @@ local function applyTheme(key)
 		local col = t[bucket]
 		for _, item in ipairs(list) do
 			if item.inst and item.inst.Parent then
-				TweenService:Create(item.inst, TweenInfo.new(0.2), { [item.prop] = col }):Play()
+				pcall(function()
+					TweenService:Create(item.inst, TweenInfo.new(0.2), { [item.prop] = col }):Play()
+				end)
 			end
 		end
 	end
@@ -217,7 +220,9 @@ local function notify(msg)
 	bar.BackgroundColor3 = activeTheme.accent
 	bar.BorderSizePixel = 0
 	bar.Parent = toast
-	TweenService:Create(bar, TweenInfo.new(2.8, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 3) }):Play()
+	pcall(function()
+		TweenService:Create(bar, TweenInfo.new(2.8, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 3) }):Play()
+	end)
 
 	task.delay(2.85, function()
 		if destroyed or not toast or not toast.Parent then return end
@@ -225,7 +230,7 @@ local function notify(msg)
 	end)
 end
 
--- Helper para criar janelas flutuantes fora da hub
+-- Janelas flutuantes
 local floatingWindows = {}
 local function createFloatingWindow(name, titleText, size, pos)
 	local win = Instance.new("Frame")
@@ -352,7 +357,6 @@ closeBtn.Size = UDim2.new(0, 30, 0, 30); closeBtn.Position = UDim2.new(1, -40, 0
 closeBtn.Text = "X"; closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255); closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 13; closeBtn.Parent = topBar
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 7)
 
--- Circulo flutuante
 local miniIconBtn = Instance.new("ImageButton")
 miniIconBtn.Name = "YuriMiniCircle"; miniIconBtn.Size = UDim2.new(0, 58, 0, 58); miniIconBtn.Position = UDim2.new(0, 18, 1, -78)
 miniIconBtn.BackgroundColor3 = activeTheme.bg; miniIconBtn.Image = ICON_ASSET_ID; miniIconBtn.ScaleType = Enum.ScaleType.Crop
@@ -442,7 +446,7 @@ function HubESP:refresh()
 	end
 end
 
--- Controllers de animacoes R6 (com fallback embutido)
+-- Controllers de animacoes R6
 local cartoonCtrl, headbopCtrl, tweenslopCtrl = nil, nil, nil
 local function fetchModule(url)
 	local ok, src = pcall(function() return game:HttpGet(url .. "?t=" .. tostring(os.time())) end)
@@ -659,7 +663,6 @@ minBtn.MouseButton1Click:Connect(function() setHubVisible(false); notify("Minimi
 miniIconBtn.MouseButton1Click:Connect(function() setHubVisible(true) end)
 closeBtn.MouseButton1Click:Connect(function() playClick(); selfDestroyHub() end)
 
--- Dispositivo + Keybind
 local function detectDevice()
 	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 	if GuiService:IsTenFootInterface() then return "Console" end
@@ -728,16 +731,22 @@ local function addSection(parent, text)
 end
 
 local function addToggle(parent, labelText, defaultState, callback)
-	local state = defaultState or false
+	local currentState = defaultState or false
 	local row = Instance.new("Frame"); row.Size = UDim2.new(1, -6, 0, 42); row.BackgroundColor3 = activeTheme.row; row.BorderSizePixel = 0; row.Parent = parent
 	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7); registerTheme("row", row, "BackgroundColor3")
 	local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -92, 1, 0); lbl.Position = UDim2.new(0, 12, 0, 0); lbl.BackgroundTransparency = 1
 	lbl.Text = labelText; lbl.TextColor3 = Color3.fromRGB(242, 233, 255); lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 12; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
 	local btn = Instance.new("TextButton"); btn.Size = UDim2.new(0, 62, 0, 26); btn.Position = UDim2.new(1, -72, 0.5, -13); btn.TextColor3 = Color3.fromRGB(255, 255, 255); btn.Font = Enum.Font.GothamBold; btn.TextSize = 11; btn.Parent = row
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-	local function refresh() btn.Text = state and "ON" or "OFF"; btn.BackgroundColor3 = state and activeTheme.accent or Color3.fromRGB(68, 46, 96) end
+	local function refresh() btn.Text = currentState and "ON" or "OFF"; btn.BackgroundColor3 = currentState and activeTheme.accent or Color3.fromRGB(68, 46, 96) end
 	refresh()
-	btn.MouseButton1Click:Connect(function() playClick(); state = not state; refresh(); notify(labelText .. (state and " ON" or " OFF")); if callback then callback(state) end end)
+	btn.MouseButton1Click:Connect(function()
+		playClick()
+		currentState = not currentState
+		refresh()
+		notify(labelText .. (currentState and " ON" or " OFF"))
+		if callback then pcall(callback, currentState) end
+	end)
 	table.insert(searchableRows, { frame = row, name = string.lower(labelText) })
 end
 
@@ -748,7 +757,7 @@ local function addButton(parent, labelText, btnText, callback)
 	lbl.Text = labelText; lbl.TextColor3 = Color3.fromRGB(242, 233, 255); lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 12; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
 	local btn = Instance.new("TextButton"); btn.Size = UDim2.new(0, 96, 0, 28); btn.Position = UDim2.new(1, -106, 0.5, -14); btn.BackgroundColor3 = activeTheme.accentStrong; btn.Text = btnText; btn.TextColor3 = Color3.fromRGB(255, 255, 255); btn.Font = Enum.Font.GothamBold; btn.TextSize = 11; btn.Parent = row
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6); registerTheme("accentStrong", btn, "BackgroundColor3")
-	btn.MouseButton1Click:Connect(function() playClick(); if callback then callback() end end)
+	btn.MouseButton1Click:Connect(function() playClick(); if callback then pcall(callback) end end)
 	table.insert(searchableRows, { frame = row, name = string.lower(labelText) })
 	return btn
 end
@@ -834,9 +843,8 @@ end)
 
 -- Janela Animacoes R6
 local animWin, animBody = createFloatingWindow("YuriHub_AnimWin", "Animacoes R6", UDim2.new(0, 315, 0, 255), UDim2.new(0.5, 190, 0.5, 135))
-local airOn, fallAnimOn = false, false
-addToggle(animBody, "Cartoon Fall: Andar no ar (2048)", false, function(on) airOn = on; ensureCartoonController().setWalkOnAir(on) end)
-addToggle(animBody, "Cartoon Fall: Animacao", false, function(on) fallAnimOn = on; ensureCartoonController().setAnimEnabled(on) end)
+addToggle(animBody, "Cartoon Fall: Andar no ar (2048)", false, function(on) ensureCartoonController().setWalkOnAir(on) end)
+addToggle(animBody, "Cartoon Fall: Animacao", false, function(on) ensureCartoonController().setAnimEnabled(on) end)
 addButton(animBody, "Cartoon Fall: /e wave", "Tchau", function() ensureCartoonController().wave() end)
 addToggle(animBody, "R6 Headbop", false, function(on) ensureHeadbop().setEnabled(on) end)
 addToggle(animBody, "R6 TweenSlop", false, function(on) ensureTweenSlop().setEnabled(on) end)
@@ -867,4 +875,65 @@ addButton(movPage, "TP Checkpoint A", "Ir A", function() local r = player.Charac
 local visPage = createPage("Visual")
 addSection(visPage, "Temas & ESP")
 addButton(visPage, "Tema: Lilas Neon", "Aplicar", function() applyTheme("lilas") end)
-addButton(visPage, "Tema: Cyber Roxo
+addButton(visPage, "Tema: Cyber Roxo", "Aplicar", function() applyTheme("cyber") end)
+addButton(visPage, "Tema: Dark Contraste", "Aplicar", function() applyTheme("dark") end)
+addToggle(visPage, "ESP Players", false, function(on) HubESP.playersEnabled = on; HubESP:refresh() end)
+addToggle(visPage, "ESP Nomes", false, function(on) HubESP.namesEnabled = on; HubESP:refresh() end)
+
+local cfgPage = createPage("Config")
+addSection(cfgPage, "Sistema & Legado")
+keybindBtnRef = addButton(cfgPage, "Tecla da Hub (PC)", hubToggleKey.Name, function() listeningKeybind = true; keybindBtnRef.Text = "..." end)
+addToggle(cfgPage, "Som de clique", soundEnabled, function(on) soundEnabled = on; savedConfig.soundEnabled = on; saveConfig() end)
+addToggle(cfgPage, "Anti-AFK", false, setAntiAfk)
+addButton(cfgPage, "Carregar Yuri Hub v6 (Legacy)", "Abrir v6", function()
+	local ok, src = pcall(function() return game:HttpGet(LEGACY_V6_URL .. "?t=" .. tostring(os.time())) end)
+	if ok and type(src) == "string" then
+		local fn = loadstring(src)
+		if fn then selfDestroyHub(); task.spawn(fn) end
+	end
+end)
+addButton(cfgPage, "Self-Destroy (remover v7)", "Destruir", selfDestroyHub)
+
+-- Abas + Busca
+local tabNames = { "Inicio", "Games", "Movimento", "Visual", "Config" }
+local activePage = "Inicio"
+local function selectTab(name)
+	activePage = name
+	for k, p in pairs(pages) do p.Visible = (k == name) end
+	for k, b in pairs(tabButtons) do
+		local act = (k == name)
+		b.BackgroundColor3 = act and activeTheme.accentStrong or activeTheme.row
+		b.TextColor3 = act and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(192, 170, 220)
+	end
+end
+for _, name in ipairs(tabNames) do
+	local b = Instance.new("TextButton"); b.Size = UDim2.new(1, 0, 0, 34); b.Text = name; b.Font = Enum.Font.GothamBold; b.TextSize = 12; b.BorderSizePixel = 0; b.Parent = tabList
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6); tabButtons[name] = b
+	b.MouseButton1Click:Connect(function() playClick(); selectTab(name) end)
+end
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+	local q = string.lower(searchBox.Text)
+	if q == "" then selectTab(activePage); for _, item in ipairs(searchableRows) do item.frame.Visible = true end; return end
+	for _, p in pairs(pages) do p.Visible = true end
+	for _, item in ipairs(searchableRows) do item.frame.Visible = string.find(item.name, q, 1, true) ~= nil end
+end)
+
+task.spawn(function()
+	local frames, last = 0, os.clock()
+	trackConn(RunService.RenderStepped:Connect(function()
+		if destroyed then return end
+		frames += 1
+		local now = os.clock()
+		if now - last >= 1 then
+			local pingMs = 0
+			pcall(function() pingMs = math.floor(player:GetNetworkPing() * 1000) end)
+			statsRow.Text = string.format("FPS: %d | Ping: %d ms | Players: %d | %s", frames, pingMs, #Players:GetPlayers(), detectedDevice)
+			frames = 0; last = now
+		end
+	end))
+end)
+
+applyTheme(savedConfig.theme)
+selectTab("Inicio")
+notify("Yuri Hub v7 carregado!")
