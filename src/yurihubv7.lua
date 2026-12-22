@@ -95,7 +95,7 @@ if lGui then
 	pcall(function() conn:Disconnect() end)
 end
 
-local savedConfig = { theme = "lilas", keybind = "F8", soundEnabled = true, espColorIdx = 1 }
+local savedConfig = { theme = "lilas", keybind = "F8", soundEnabled = true, espColorIdx = 1, flySpeed = 65 }
 pcall(function()
 	if type(isfile) == "function" and type(readfile) == "function" and isfile(CONFIG_FILE_PATH) then
 		local decoded = HttpService:JSONDecode(readfile(CONFIG_FILE_PATH))
@@ -104,6 +104,7 @@ pcall(function()
 			if type(decoded.keybind) == "string" and Enum.KeyCode[decoded.keybind] then savedConfig.keybind = decoded.keybind end
 			if type(decoded.soundEnabled) == "boolean" then savedConfig.soundEnabled = decoded.soundEnabled end
 			if type(decoded.espColorIdx) == "number" and ESP_COLORS[decoded.espColorIdx] then savedConfig.espColorIdx = decoded.espColorIdx end
+			if type(decoded.flySpeed) == "number" then savedConfig.flySpeed = math.clamp(decoded.flySpeed, 20, 220) end
 		end
 	end
 end)
@@ -123,6 +124,7 @@ local hubToggleKey = Enum.KeyCode[savedConfig.keybind] or Enum.KeyCode.F8
 local activeTheme = THEMES[savedConfig.theme] or THEMES.lilas
 local soundEnabled = savedConfig.soundEnabled
 local espColorIdx = savedConfig.espColorIdx or 1
+local flySpeed = savedConfig.flySpeed or 65
 local destroyed = false
 local connections = {}
 
@@ -253,7 +255,7 @@ end
 
 -- Janela principal
 local mainFrame = Instance.new("Frame")
-mainFrame.Name = "Main"; mainFrame.Size = UDim2.new(0, 620, 0, 415); mainFrame.Position = UDim2.new(0.5, -310, 0.5, -207)
+mainFrame.Name = "Main"; mainFrame.Size = UDim2.new(0, 640, 0, 430); mainFrame.Position = UDim2.new(0.5, -320, 0.5, -215)
 mainFrame.BackgroundColor3 = activeTheme.bg; mainFrame.BorderSizePixel = 0; mainFrame.Active = true; mainFrame.Draggable = true; mainFrame.Parent = screenGui
 Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12); registerTheme("bg", mainFrame, "BackgroundColor3")
 local mainStroke = Instance.new("UIStroke", mainFrame); mainStroke.Color = activeTheme.accent; mainStroke.Thickness = 1.4; registerTheme("accent", mainStroke, "Color")
@@ -268,7 +270,7 @@ topIcon.BackgroundColor3 = activeTheme.row; topIcon.Image = ICON_ASSET_ID; topIc
 Instance.new("UICorner", topIcon).CornerRadius = UDim.new(1, 0)
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(0, 280, 1, 0); title.Position = UDim2.new(0, 50, 0, 0)
+title.Size = UDim2.new(0, 310, 1, 0); title.Position = UDim2.new(0, 50, 0, 0)
 title.BackgroundTransparency = 1; title.Text = "Yuri Hub " .. HUB_VERSION .. "  •  giselecorreglian"; title.TextColor3 = Color3.fromRGB(247, 238, 255)
 title.Font = Enum.Font.GothamBold; title.TextSize = 14; title.TextXAlignment = Enum.TextXAlignment.Left; title.Parent = topBar
 
@@ -305,7 +307,7 @@ local HubESP = {
 	namesEnabled = false,
 	metersEnabled = false,
 	tracersEnabled = false,
-	maxDistance = 750,
+	maxDistance = 850,
 	highlights = {},
 	tags = {},
 	tracers = {},
@@ -348,7 +350,7 @@ local function attachPlayerVisuals(plr)
 	local head = plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChild("HumanoidRootPart")
 	if (HubESP.namesEnabled or HubESP.metersEnabled) and head and not HubESP.tags[plr] then
 		local bb = Instance.new("BillboardGui")
-		bb.Name = "YuriHub_InfoTag"; bb.Size = UDim2.new(0, 170, 0, 34); bb.StudsOffset = Vector3.new(0, 2.9, 0)
+		bb.Name = "YuriHub_InfoTag"; bb.Size = UDim2.new(0, 175, 0, 34); bb.StudsOffset = Vector3.new(0, 2.9, 0)
 		bb.AlwaysOnTop = true; bb.Adornee = head; bb.Parent = head
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.fromScale(1, 1); lbl.BackgroundTransparency = 1
@@ -359,10 +361,7 @@ local function attachPlayerVisuals(plr)
 	if HubESP.tracersEnabled and hasDrawing and not HubESP.tracers[plr] then
 		local ok, line = pcall(function()
 			local l = Drawing.new("Line")
-			l.Thickness = 1.6
-			l.Transparency = 0.85
-			l.Color = col
-			l.Visible = false
+			l.Thickness = 1.6; l.Transparency = 0.85; l.Color = col; l.Visible = false
 			return l
 		end)
 		if ok and line then HubESP.tracers[plr] = line end
@@ -379,7 +378,6 @@ function HubESP:refresh()
 			if needAny then attachPlayerVisuals(plr) end
 		end
 	end
-
 	if needAny and not self.conn then
 		self.conn = RunService.RenderStepped:Connect(function()
 			if destroyed then return end
@@ -387,7 +385,6 @@ function HubESP:refresh()
 			local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			local origin = cam and Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y) or Vector2.new(640, 720)
 			local col = getEspColor()
-
 			for _, plr in ipairs(Players:GetPlayers()) do
 				if plr ~= player then
 					attachPlayerVisuals(plr)
@@ -395,7 +392,6 @@ function HubESP:refresh()
 					local distStuds = (myRoot and root) and (myRoot.Position - root.Position).Magnitude or 9999
 					local distMeters = math.floor(distStuds * 0.28)
 					local inRange = distStuds <= self.maxDistance
-
 					local entry = self.tags[plr]
 					if entry and entry.gui and entry.label then
 						entry.gui.Enabled = inRange and (self.namesEnabled or self.metersEnabled)
@@ -407,16 +403,12 @@ function HubESP:refresh()
 							entry.label.TextColor3 = col
 						end
 					end
-
 					local line = self.tracers[plr]
 					if line then
 						if self.tracersEnabled and inRange and cam and root then
 							local pos, onScreen = cam:WorldToViewportPoint(root.Position)
 							if onScreen then
-								line.From = origin
-								line.To = Vector2.new(pos.X, pos.Y)
-								line.Color = col
-								line.Visible = true
+								line.From = origin; line.To = Vector2.new(pos.X, pos.Y); line.Color = col; line.Visible = true
 							else
 								line.Visible = false
 							end
@@ -545,6 +537,74 @@ local function ensureTweenSlop()
 	return tweenslopCtrl
 end
 
+-- Fly + Fling Player + Movimento
+local flyEnabled, flyConn, flyBV, flyBG = false, nil, nil, nil
+local function setFly(on)
+	flyEnabled = on
+	if flyConn then flyConn:Disconnect(); flyConn = nil end
+	if flyBV then pcall(function() flyBV:Destroy() end); flyBV = nil end
+	if flyBG then pcall(function() flyBG:Destroy() end); flyBG = nil end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not on then
+		if hum then hum.PlatformStand = false end
+		return
+	end
+	if not root or not hum then return end
+	hum.PlatformStand = true
+	flyBV = Instance.new("BodyVelocity"); flyBV.MaxForce = Vector3.new(1e5, 1e5, 1e5); flyBV.Velocity = Vector3.zero; flyBV.Parent = root
+	flyBG = Instance.new("BodyGyro"); flyBG.MaxTorque = Vector3.new(1e5, 1e5, 1e5); flyBG.P = 3000; flyBG.CFrame = root.CFrame; flyBG.Parent = root
+	flyConn = RunService.RenderStepped:Connect(function()
+		if not flyEnabled or not root.Parent then setFly(false); return end
+		local cam = workspace.CurrentCamera
+		local dir = Vector3.zero
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += cam.CFrame.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= cam.CFrame.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= cam.CFrame.RightVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir += cam.CFrame.RightVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.yAxis end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.yAxis end
+		if hum.MoveDirection.Magnitude > 0 and dir.Magnitude == 0 then
+			dir = cam.CFrame:VectorToWorldSpace(Vector3.new(hum.MoveDirection.X, 0, -hum.MoveDirection.Z))
+		end
+		flyBV.Velocity = (dir.Magnitude > 0 and dir.Unit * flySpeed or Vector3.zero)
+		flyBG.CFrame = cam.CFrame
+	end)
+end
+
+local selectedFlingTarget = ""
+local function flingPlayer(query)
+	local q = string.lower(tostring(query or ""))
+	local target = nil
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			if q == "" or string.find(string.lower(plr.Name), q, 1, true) or string.find(string.lower(plr.DisplayName), q, 1, true) then
+				target = plr; break
+			end
+		end
+	end
+	if not target or not target.Character then notify("Alvo nao encontrado."); return end
+	local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
+	local myChar = player.Character
+	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	if not tRoot or not myRoot then return end
+
+	local oldCF = myRoot.CFrame
+	local bav = Instance.new("BodyAngularVelocity")
+	bav.AngularVelocity = Vector3.new(0, 9999, 0); bav.MaxTorque = Vector3.new(1e9, 1e9, 1e9); bav.Parent = myRoot
+	for i = 1, 14 do
+		if not tRoot.Parent or not myRoot.Parent then break end
+		myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, -1.2)
+		myRoot.AssemblyLinearVelocity = (tRoot.Position - myRoot.Position).Unit * 140 + Vector3.new(0, 95, 0)
+		task.wait(0.03)
+	end
+	pcall(function() bav:Destroy() end)
+	myRoot.AssemblyLinearVelocity = Vector3.zero
+	myRoot.CFrame = oldCF + Vector3.new(0, 3, 0)
+	notify("Fling aplicado em " .. target.DisplayName)
+end
+
 -- Auto Piano
 local pianoMod, pianoPlaying = nil, false
 local PIANO_PRESETS = { ["Escala Do Maior"] = "t y u i o p a s", ["Brilha Brilha"] = "t t o o p p o i i u u y y t" }
@@ -575,7 +635,6 @@ local function playPianoPreset(name, bpm, onStatus)
 	end)
 end
 
--- Movimento & Cleanup
 local noclipConn, infJumpConn, antiAfkConn = nil, nil, nil
 local savedCheckpoints = {}
 local function setNoclip(on)
@@ -604,7 +663,7 @@ end
 
 local function selfDestroyHub()
 	if destroyed then return end
-	destroyed = true; pianoPlaying = false
+	destroyed = true; pianoPlaying = false; setFly(false)
 	for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
 	if noclipConn then noclipConn:Disconnect() end
 	if infJumpConn then infJumpConn:Disconnect() end
@@ -637,7 +696,7 @@ trackConn(UserInputService.InputBegan:Connect(function(input, gp)
 end))
 
 -- Layout
-local sidebar = Instance.new("Frame"); sidebar.Size = UDim2.new(0, 156, 1, -62); sidebar.Position = UDim2.new(0, 10, 0, 54)
+local sidebar = Instance.new("Frame"); sidebar.Size = UDim2.new(0, 158, 1, -62); sidebar.Position = UDim2.new(0, 10, 0, 54)
 sidebar.BackgroundColor3 = activeTheme.side; sidebar.BorderSizePixel = 0; sidebar.Parent = mainFrame
 Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 9); registerTheme("side", sidebar, "BackgroundColor3")
 
@@ -649,7 +708,7 @@ Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 6); registerTheme
 local tabList = Instance.new("Frame"); tabList.Size = UDim2.new(1, -14, 1, -48); tabList.Position = UDim2.new(0, 7, 0, 44); tabList.BackgroundTransparency = 1; tabList.Parent = sidebar
 Instance.new("UIListLayout", tabList).Padding = UDim.new(0, 5)
 
-local content = Instance.new("Frame"); content.Size = UDim2.new(1, -182, 1, -62); content.Position = UDim2.new(0, 174, 0, 54)
+local content = Instance.new("Frame"); content.Size = UDim2.new(1, -184, 1, -62); content.Position = UDim2.new(0, 176, 0, 54)
 content.BackgroundColor3 = activeTheme.content; content.BorderSizePixel = 0; content.Parent = mainFrame
 Instance.new("UICorner", content).CornerRadius = UDim.new(0, 9); registerTheme("content", content, "BackgroundColor3")
 
@@ -694,11 +753,11 @@ local function addButton(parent, labelText, btnText, cb)
 	return btn
 end
 
--- Janelas dedicadas por jogo
+-- Janelas flutuantes
 local gameWindows = {}
 local function openGameWindow(g)
 	if not gameWindows[g.slug] then
-		local win, body = createFloatingWindow("YuriHub_Game_" .. g.slug, g.code .. " • " .. g.name, UDim2.new(0, 320, 0, 240), UDim2.new(0.5, 195, 0.5, -120))
+		local win, body = createFloatingWindow("YuriHub_Game_" .. g.slug, g.code .. " • " .. g.name, UDim2.new(0, 320, 0, 240), UDim2.new(0.5, 205, 0.5, -120))
 		local api = { addSection = function(t) addSection(body, t) end, addToggle = function(t, d, cb) addToggle(body, t, d, cb) end, addButton = function(t, b, cb) addButton(body, t, b, cb) end, notify = notify }
 		local mod = fetchModule(GAMES_BASE_URL .. g.slug .. ".lua")
 		if type(mod) == "function" then pcall(function() mod(api) end)
@@ -718,18 +777,28 @@ local function openGameWindow(g)
 	gameWindows[g.slug].Visible = true
 end
 
-local pianoWin, pianoBody = createFloatingWindow("YuriHub_PianoWin", "Auto Piano v7", UDim2.new(0, 300, 0, 210), UDim2.new(0.5, -500, 0.5, -105))
+local pianoWin, pianoBody = createFloatingWindow("YuriHub_PianoWin", "Auto Piano v7", UDim2.new(0, 300, 0, 210), UDim2.new(0.5, -510, 0.5, -105))
 for _, preset in ipairs({ "Escala Do Maior", "Brilha Brilha" }) do addButton(pianoBody, preset, "Tocar", function() playPianoPreset(preset, 120) end) end
 addButton(pianoBody, "Parar Piano", "Stop", function() pianoPlaying = false end)
 
-local animWin, animBody = createFloatingWindow("YuriHub_AnimWin", "Animations R6", UDim2.new(0, 315, 0, 240), UDim2.new(0.5, 195, 0.5, 130))
+local animWin, animBody = createFloatingWindow("YuriHub_AnimWin", "Animations R6", UDim2.new(0, 315, 0, 240), UDim2.new(0.5, 205, 0.5, 130))
 addToggle(animBody, "TweenSlop R6", false, function(on) ensureTweenSlop().setEnabled(on) end)
 addToggle(animBody, "Headbop R6", false, function(on) ensureHeadbop().setEnabled(on) end)
 addToggle(animBody, "Cartoon Fall: Andar no ar", false, function(on) ensureCartoon().setWalkOnAir(on) end)
 addToggle(animBody, "Cartoon Fall: Animacao", false, function(on) ensureCartoon().setAnimEnabled(on) end)
 addButton(animBody, "Cartoon Fall: /e wave", "Tchau", function() ensureCartoon().wave() end)
 
--- Categorias principais
+-- Categorias (Main, Games, Visuals, Animations, Movimento, Config, About)
+local pMain = createPage("Main")
+addSection(pMain, "Status & Atalhos")
+local statsLbl = Instance.new("TextLabel")
+statsLbl.Size = UDim2.new(1, -6, 0, 36); statsLbl.BackgroundColor3 = activeTheme.row; statsLbl.TextColor3 = Color3.fromRGB(245, 235, 255)
+statsLbl.Font = Enum.Font.GothamBold; statsLbl.TextSize = 12; statsLbl.Text = "FPS: -- | Ping: -- ms | Players: --"; statsLbl.Parent = pMain
+Instance.new("UICorner", statsLbl).CornerRadius = UDim.new(0, 7); registerTheme("row", statsLbl, "BackgroundColor3")
+addButton(pMain, "Abrir Janela: Animations R6", "Abrir", function() animWin.Visible = true end)
+addButton(pMain, "Abrir Janela: Auto Piano", "Abrir", function() pianoWin.Visible = true end)
+addButton(pMain, "Rejoin Servidor", "Rejoin", function() pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player) end) end)
+
 local pGames = createPage("Games")
 addSection(pGames, "Jogos Suportados")
 for _, g in ipairs(GAME_MODULES) do
@@ -740,14 +809,10 @@ local pVisuals = createPage("Visuals")
 addSection(pVisuals, "ESP & Tracers")
 addToggle(pVisuals, "ESP Players", false, function(on) HubESP.playersEnabled = on; HubESP:refresh() end)
 addToggle(pVisuals, "ESP Names", false, function(on) HubESP.namesEnabled = on; HubESP:refresh() end)
+addToggle(pVisuals, "Meters ESP", false, function(on) HubESP.metersEnabled = on; HubESP:refresh() end)
 addToggle(pVisuals, "Trace ESP", false, function(on)
 	if on and not hasDrawing then notify("Executor sem Drawing API; usando Highlight/Tag."); return end
 	HubESP.tracersEnabled = on; HubESP:refresh()
-end)
-addToggle(pVisuals, "Meters ESP", false, function(on) HubESP.metersEnabled = on; HubESP:refresh() end)
-addButton(pVisuals, "ESP Distancia Max", "750 / 1500", function()
-	HubESP.maxDistance = (HubESP.maxDistance == 750) and 1500 or 750
-	notify("Distancia ESP: " .. tostring(HubESP.maxDistance))
 end)
 local espColBtn = addButton(pVisuals, "Cor do ESP", ESP_COLORS[espColorIdx].name, function()
 	espColorIdx = (espColorIdx % #ESP_COLORS) + 1
@@ -770,19 +835,37 @@ addButton(pAnim, "Cartoon Fall: /e wave", "Tchau", function() ensureCartoon().wa
 addButton(pAnim, "Abrir Janela Flutuante", "Abrir", function() animWin.Visible = true end)
 
 local pMov = createPage("Movimento")
+addSection(pMov, "Fly & Fling")
+addToggle(pMov, "Fly", false, setFly)
+local flySpdBtn = addButton(pMov, "Velocidade do Fly", tostring(flySpeed), function()
+	flySpeed = (flySpeed >= 180) and 45 or (flySpeed + 30)
+	savedConfig.flySpeed = flySpeed; saveConfig()
+	flySpdBtn.Text = tostring(flySpeed)
+	notify("Fly speed: " .. tostring(flySpeed))
+end)
+
+local flingRow = Instance.new("Frame"); flingRow.Size = UDim2.new(1, -6, 0, 40); flingRow.BackgroundColor3 = activeTheme.row; flingRow.BorderSizePixel = 0; flingRow.Parent = pMov
+Instance.new("UICorner", flingRow).CornerRadius = UDim.new(0, 7); registerTheme("row", flingRow, "BackgroundColor3")
+local flingBox = Instance.new("TextBox"); flingBox.Size = UDim2.new(1, -116, 1, -8); flingBox.Position = UDim2.new(0, 8, 0, 4)
+flingBox.BackgroundColor3 = activeTheme.content; flingBox.PlaceholderText = "Nome do player (ou vazio = mais perto)"; flingBox.Text = ""
+flingBox.TextColor3 = Color3.fromRGB(245, 235, 255); flingBox.Font = Enum.Font.Gotham; flingBox.TextSize = 11; flingBox.Parent = flingRow
+Instance.new("UICorner", flingBox).CornerRadius = UDim.new(0, 6)
+local flingBtn = Instance.new("TextButton"); flingBtn.Size = UDim2.new(0, 96, 0, 26); flingBtn.Position = UDim2.new(1, -104, 0.5, -13)
+flingBtn.BackgroundColor3 = activeTheme.accentStrong; flingBtn.Text = "Fling"; flingBtn.TextColor3 = Color3.fromRGB(255, 255, 255); flingBtn.Font = Enum.Font.GothamBold; flingBtn.TextSize = 11; flingBtn.Parent = flingRow
+Instance.new("UICorner", flingBtn).CornerRadius = UDim.new(0, 6); registerTheme("accentStrong", flingBtn, "BackgroundColor3")
+flingBtn.MouseButton1Click:Connect(function() playClick(); selectedFlingTarget = flingBox.Text; flingPlayer(selectedFlingTarget) end)
+
 addSection(pMov, "Fisica & Checkpoints")
 addToggle(pMov, "Noclip", false, setNoclip)
 addToggle(pMov, "Infinite Jump", false, setInfJump)
 addButton(pMov, "Salvar Checkpoint A", "Salvar A", function() local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart"); if r then savedCheckpoints.A = r.CFrame; notify("Checkpoint A salvo!") end end)
 addButton(pMov, "TP Checkpoint A", "Ir A", function() local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart"); if r and savedCheckpoints.A then r.CFrame = savedCheckpoints.A end end)
-addButton(pMov, "Abrir Auto Piano", "Abrir", function() pianoWin.Visible = true end)
 
 local pConfig = createPage("Config")
 addSection(pConfig, "Sistema & Legado")
 keybindBtnRef = addButton(pConfig, "Tecla da Hub (PC)", hubToggleKey.Name, function() listeningKeybind = true; keybindBtnRef.Text = "..." end)
 addToggle(pConfig, "Som de clique", soundEnabled, function(on) soundEnabled = on; savedConfig.soundEnabled = on; saveConfig() end)
 addToggle(pConfig, "Anti-AFK", false, setAntiAfk)
-addButton(pConfig, "Rejoin Servidor", "Rejoin", function() pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player) end) end)
 addButton(pConfig, "Carregar Yuri Hub v6", "Legacy", function()
 	for _, url in ipairs(LEGACY_V6_URLS) do
 		local ok, src = pcall(function() return game:HttpGet(url .. "?t=" .. tostring(os.time())) end)
@@ -798,14 +881,14 @@ addButton(pConfig, "Self-Destroy", "Remover", selfDestroyHub)
 local pAbout = createPage("About")
 addSection(pAbout, "Sobre o Yuri Hub v7")
 local aboutBox = Instance.new("TextLabel")
-aboutBox.Size = UDim2.new(1, -6, 0, 126); aboutBox.BackgroundColor3 = activeTheme.row; aboutBox.TextColor3 = Color3.fromRGB(245, 235, 255)
+aboutBox.Size = UDim2.new(1, -6, 0, 148); aboutBox.BackgroundColor3 = activeTheme.row; aboutBox.TextColor3 = Color3.fromRGB(245, 235, 255)
 aboutBox.Font = Enum.Font.GothamSemibold; aboutBox.TextSize = 12; aboutBox.TextWrapped = true
-aboutBox.Text = "Yuri Hub v7 • made by giselecorreglian\nRepo: garitogameslive-ui/Yuri-hub-v7\nModulos: Games, Visuals (ESP/Trace/Meters), Animations (TweenSlop, Headbop, Cartoon Fall), Auto Piano & Legacy v6."
+aboutBox.Text = "Yuri Hub v7 • made by giselecorreglian\nRepo: garitogameslive-ui/Yuri-hub-v7\nAbas: Main, Games, Visuals, Animations, Movimento, Config, About\nExtras que voce pode subir: src/games/*.lua, src/anim/*.lua, src/tools/AutoPiano.lua"
 aboutBox.Parent = pAbout
 Instance.new("UICorner", aboutBox).CornerRadius = UDim.new(0, 8); registerTheme("row", aboutBox, "BackgroundColor3")
 
-local tabNames = { "Games", "Visuals", "Animations", "Movimento", "Config", "About" }
-local activePage = "Games"
+local tabNames = { "Main", "Games", "Visuals", "Animations", "Movimento", "Config", "About" }
+local activePage = "Main"
 local function selectTab(name)
 	activePage = name
 	for k, p in pairs(pages) do p.Visible = (k == name) end
@@ -816,7 +899,7 @@ local function selectTab(name)
 	end
 end
 for _, name in ipairs(tabNames) do
-	local b = Instance.new("TextButton"); b.Size = UDim2.new(1, 0, 0, 34); b.Text = name; b.Font = Enum.Font.GothamBold; b.TextSize = 12; b.BorderSizePixel = 0; b.Parent = tabList
+	local b = Instance.new("TextButton"); b.Size = UDim2.new(1, 0, 0, 32); b.Text = name; b.Font = Enum.Font.GothamBold; b.TextSize = 12; b.BorderSizePixel = 0; b.Parent = tabList
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6); tabBtns[name] = b
 	b.MouseButton1Click:Connect(function() playClick(); selectTab(name) end)
 end
@@ -828,6 +911,21 @@ searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	for _, item in ipairs(searchableRows) do item.frame.Visible = string.find(item.name, q, 1, true) ~= nil end
 end)
 
+task.spawn(function()
+	local frames, last = 0, os.clock()
+	trackConn(RunService.RenderStepped:Connect(function()
+		if destroyed then return end
+		frames += 1
+		local now = os.clock()
+		if now - last >= 1 then
+			local pingMs = 0
+			pcall(function() pingMs = math.floor(player:GetNetworkPing() * 1000) end)
+			statsLbl.Text = string.format("FPS: %d | Ping: %d ms | Players: %d | %s", frames, pingMs, #Players:GetPlayers(), GuiService:IsTenFootInterface() and "Console" or (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled and "Mobile" or "PC"))
+			frames = 0; last = now
+		end
+	end))
+end)
+
 applyTheme(savedConfig.theme)
-selectTab("Games")
-notify("Yuri Hub v7 pronto!")
+selectTab("Main")
+notify("Yuri Hub v7 FULL carregada!")
