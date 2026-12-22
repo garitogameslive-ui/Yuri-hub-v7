@@ -1,5 +1,4 @@
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
@@ -12,7 +11,7 @@ local VirtualInputManager = nil
 pcall(function() VirtualInputManager = game:GetService("VirtualInputManager") end)
 
 local ICON_ASSET_ID = "rbxassetid://81069588413317"
-local HUB_VERSION = "v7"
+local HUB_VERSION = "v7.4"
 local REPO_BASE_URL = "https://raw.githubusercontent.com/garitogameslive-ui/Yuri-hub-v7/main/src/"
 local GAMES_BASE_URL = REPO_BASE_URL .. "games/"
 local ANIM_BASE_URL = REPO_BASE_URL .. "anim/"
@@ -89,10 +88,11 @@ if lGui then
 	local done = false
 	local conn = lGui.Destroying:Connect(function() done = true end)
 	local t0 = os.clock()
-	while not done and lGui.Parent and (os.clock() - t0) < 3 do
+	while not done and lGui.Parent and (os.clock() - t0) < 2.5 do
 		task.wait(0.05)
 	end
 	pcall(function() conn:Disconnect() end)
+	if lGui.Parent then pcall(function() lGui:Destroy() end) end
 end
 
 local savedConfig = { theme = "lilas", keybind = "F8", soundEnabled = true, espColorIdx = 1, flySpeed = 65 }
@@ -255,7 +255,7 @@ end
 
 -- Janela principal
 local mainFrame = Instance.new("Frame")
-mainFrame.Name = "Main"; mainFrame.Size = UDim2.new(0, 640, 0, 430); mainFrame.Position = UDim2.new(0.5, -320, 0.5, -215)
+mainFrame.Name = "Main"; mainFrame.Size = UDim2.new(0, 650, 0, 440); mainFrame.Position = UDim2.new(0.5, -325, 0.5, -220)
 mainFrame.BackgroundColor3 = activeTheme.bg; mainFrame.BorderSizePixel = 0; mainFrame.Active = true; mainFrame.Draggable = true; mainFrame.Parent = screenGui
 Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12); registerTheme("bg", mainFrame, "BackgroundColor3")
 local mainStroke = Instance.new("UIStroke", mainFrame); mainStroke.Color = activeTheme.accent; mainStroke.Thickness = 1.4; registerTheme("accent", mainStroke, "Color")
@@ -270,8 +270,8 @@ topIcon.BackgroundColor3 = activeTheme.row; topIcon.Image = ICON_ASSET_ID; topIc
 Instance.new("UICorner", topIcon).CornerRadius = UDim.new(1, 0)
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(0, 310, 1, 0); title.Position = UDim2.new(0, 50, 0, 0)
-title.BackgroundTransparency = 1; title.Text = "Yuri Hub " .. HUB_VERSION .. "  •  giselecorreglian"; title.TextColor3 = Color3.fromRGB(247, 238, 255)
+title.Size = UDim2.new(0, 360, 1, 0); title.Position = UDim2.new(0, 50, 0, 0)
+title.BackgroundTransparency = 1; title.Text = "Yuri Hub " .. HUB_VERSION .. " • BOT + FLY + FLING"; title.TextColor3 = Color3.fromRGB(247, 238, 255)
 title.Font = Enum.Font.GothamBold; title.TextSize = 14; title.TextXAlignment = Enum.TextXAlignment.Left; title.Parent = topBar
 
 local minBtn = Instance.new("TextButton")
@@ -300,85 +300,62 @@ local function fetchModule(url)
 	return okMod and mod or nil
 end
 
-local function triggerEmote(name)
+local function sendChatMsg(txt)
+	if type(txt) ~= "string" or txt == "" then return end
 	pcall(function()
 		if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
 			local ch = TextChatService:FindFirstChild("TextChannels")
 			local gen = ch and ch:FindFirstChild("RBXGeneral")
-			if gen and gen.SendAsync then gen:SendAsync("/e " .. name); return end
+			if gen and gen.SendAsync then gen:SendAsync(txt); return end
 		end
-		player:Chat("/e " .. name)
+		player:Chat(txt)
 	end)
+end
+
+local function triggerEmote(name)
+	sendChatMsg("/e " .. name)
 end
 
 -- Visuals: ESP + Trace ESP + Meters ESP
 local hasDrawing = (type(Drawing) == "table" and type(Drawing.new) == "function")
 local HubESP = {
-	playersEnabled = false,
-	namesEnabled = false,
-	metersEnabled = false,
-	tracersEnabled = false,
-	maxDistance = 850,
-	highlights = {},
-	tags = {},
-	tracers = {},
-	conn = nil,
+	playersEnabled = false, namesEnabled = false, metersEnabled = false, tracersEnabled = false,
+	maxDistance = 850, highlights = {}, tags = {}, tracers = {}, conn = nil,
 }
-
-local function getEspColor()
-	return (ESP_COLORS[espColorIdx] and ESP_COLORS[espColorIdx].col) or activeTheme.accent
-end
-
+local function getEspColor() return (ESP_COLORS[espColorIdx] and ESP_COLORS[espColorIdx].col) or activeTheme.accent end
 local function clearTracer(plr)
 	local line = HubESP.tracers[plr]
-	if line then
-		pcall(function() line.Visible = false; line:Remove() end)
-		HubESP.tracers[plr] = nil
-	end
+	if line then pcall(function() line.Visible = false; line:Remove() end); HubESP.tracers[plr] = nil end
 end
-
 function HubESP:clear()
 	if self.conn then pcall(function() self.conn:Disconnect() end); self.conn = nil end
-	for _, h in pairs(self.highlights) do pcall(function() h:Destroy() end) end
-	table.clear(self.highlights)
-	for _, e in pairs(self.tags) do pcall(function() e.gui:Destroy() end) end
-	table.clear(self.tags)
+	for _, h in pairs(self.highlights) do pcall(function() h:Destroy() end) end; table.clear(self.highlights)
+	for _, e in pairs(self.tags) do pcall(function() e.gui:Destroy() end) end; table.clear(self.tags)
 	for plr in pairs(self.tracers) do clearTracer(plr) end
 end
-
 local function attachPlayerVisuals(plr)
 	if plr == player or not plr.Character then return end
 	local col = getEspColor()
 	if HubESP.playersEnabled and not HubESP.highlights[plr] then
-		local hl = Instance.new("Highlight")
-		hl.Name = "YuriHub_PlayerESP"; hl.Adornee = plr.Character; hl.FillColor = col
+		local hl = Instance.new("Highlight"); hl.Name = "YuriHub_PlayerESP"; hl.Adornee = plr.Character; hl.FillColor = col
 		hl.OutlineColor = Color3.fromRGB(245, 235, 255); hl.FillTransparency = 0.65; hl.Parent = plr.Character
 		HubESP.highlights[plr] = hl
-	elseif HubESP.highlights[plr] then
-		HubESP.highlights[plr].FillColor = col
-	end
-
+	elseif HubESP.highlights[plr] then HubESP.highlights[plr].FillColor = col end
 	local head = plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChild("HumanoidRootPart")
 	if (HubESP.namesEnabled or HubESP.metersEnabled) and head and not HubESP.tags[plr] then
-		local bb = Instance.new("BillboardGui")
-		bb.Name = "YuriHub_InfoTag"; bb.Size = UDim2.new(0, 175, 0, 34); bb.StudsOffset = Vector3.new(0, 2.9, 0)
+		local bb = Instance.new("BillboardGui"); bb.Name = "YuriHub_InfoTag"; bb.Size = UDim2.new(0, 175, 0, 34); bb.StudsOffset = Vector3.new(0, 2.9, 0)
 		bb.AlwaysOnTop = true; bb.Adornee = head; bb.Parent = head
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1); lbl.BackgroundTransparency = 1
+		local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.fromScale(1, 1); lbl.BackgroundTransparency = 1
 		lbl.TextColor3 = col; lbl.TextStrokeTransparency = 0.3; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 11; lbl.Parent = bb
 		HubESP.tags[plr] = { gui = bb, label = lbl }
 	end
-
 	if HubESP.tracersEnabled and hasDrawing and not HubESP.tracers[plr] then
 		local ok, line = pcall(function()
-			local l = Drawing.new("Line")
-			l.Thickness = 1.6; l.Transparency = 0.85; l.Color = col; l.Visible = false
-			return l
+			local l = Drawing.new("Line"); l.Thickness = 1.6; l.Transparency = 0.85; l.Color = col; l.Visible = false; return l
 		end)
 		if ok and line then HubESP.tracers[plr] = line end
 	end
 end
-
 function HubESP:refresh()
 	local needAny = self.playersEnabled or self.namesEnabled or self.metersEnabled or self.tracersEnabled
 	for _, plr in ipairs(Players:GetPlayers()) do
@@ -401,7 +378,6 @@ function HubESP:refresh()
 					attachPlayerVisuals(plr)
 					local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
 					local distStuds = (myRoot and root) and (myRoot.Position - root.Position).Magnitude or 9999
-					local distMeters = math.floor(distStuds * 0.28)
 					local inRange = distStuds <= self.maxDistance
 					local entry = self.tags[plr]
 					if entry and entry.gui and entry.label then
@@ -409,33 +385,24 @@ function HubESP:refresh()
 						if entry.gui.Enabled then
 							local parts = {}
 							if self.namesEnabled then table.insert(parts, plr.DisplayName) end
-							if self.metersEnabled then table.insert(parts, tostring(distMeters) .. "m") end
-							entry.label.Text = table.concat(parts, " • ")
-							entry.label.TextColor3 = col
+							if self.metersEnabled then table.insert(parts, tostring(math.floor(distStuds * 0.28)) .. "m") end
+							entry.label.Text = table.concat(parts, " • "); entry.label.TextColor3 = col
 						end
 					end
 					local line = self.tracers[plr]
 					if line then
 						if self.tracersEnabled and inRange and cam and root then
 							local pos, onScreen = cam:WorldToViewportPoint(root.Position)
-							if onScreen then
-								line.From = origin; line.To = Vector2.new(pos.X, pos.Y); line.Color = col; line.Visible = true
-							else
-								line.Visible = false
-							end
-						else
-							line.Visible = false
-						end
+							if onScreen then line.From = origin; line.To = Vector2.new(pos.X, pos.Y); line.Color = col; line.Visible = true else line.Visible = false end
+						else line.Visible = false end
 					end
 				end
 			end
 		end)
-	elseif not needAny then
-		self:clear()
-	end
+	elseif not needAny then self:clear() end
 end
 
--- Animations: TweenSlop R6, Headbop R6, Cartoon Fall
+-- Animations R6
 local cartoonCtrl, headbopCtrl, tweenslopCtrl = nil, nil, nil
 local function ensureCartoon()
 	if cartoonCtrl then return cartoonCtrl end
@@ -454,14 +421,11 @@ local function ensureCartoon()
 			end
 		end,
 		setAnimEnabled = function(on)
-			animOn = on
-			if animConn then animConn:Disconnect(); animConn = nil end
-			if not on then return end
+			animOn = on; if animConn then animConn:Disconnect(); animConn = nil end; if not on then return end
 			local t = 0
 			animConn = RunService.RenderStepped:Connect(function(dt)
 				if not animOn then return end
-				local torso = player.Character and player.Character:FindFirstChild("Torso")
-				if not torso then return end
+				local torso = player.Character and player.Character:FindFirstChild("Torso"); if not torso then return end
 				t += dt * 10
 				local rSh, lSh = torso:FindFirstChild("Right Shoulder"), torso:FindFirstChild("Left Shoulder")
 				if rSh then rSh.Transform = CFrame.Angles(math.rad(-20 + math.sin(t) * 22), 0, math.rad(15)) end
@@ -473,60 +437,42 @@ local function ensureCartoon()
 	}
 	return cartoonCtrl
 end
-
 local function ensureHeadbop()
 	if headbopCtrl then return headbopCtrl end
 	local mod = fetchModule(ANIM_BASE_URL .. "R6Headbop.lua")
 	if mod and mod.createController then headbopCtrl = mod.createController({ speed = 7.5, angle = 18 }); return headbopCtrl end
 	local conn, origC0, neckRef = nil, nil, nil
-	local function stop()
-		if conn then conn:Disconnect(); conn = nil end
-		if neckRef and neckRef.Parent and origC0 then neckRef.C0 = origC0 end
-		neckRef, origC0 = nil, nil
-	end
+	local function stop() if conn then conn:Disconnect(); conn = nil end; if neckRef and neckRef.Parent and origC0 then neckRef.C0 = origC0 end; neckRef, origC0 = nil, nil end
 	headbopCtrl = {
 		setEnabled = function(on)
-			stop()
-			if not on then return end
-			local neck = player.Character and player.Character:FindFirstChild("Torso") and player.Character.Torso:FindFirstChild("Neck")
-			if not neck then return end
-			neckRef, origC0 = neck, neck.C0
-			local t = 0
+			stop(); if not on then return end
+			local neck = player.Character and player.Character:FindFirstChild("Torso") and player.Character.Torso:FindFirstChild("Neck"); if not neck then return end
+			neckRef, origC0 = neck, neck.C0; local t = 0
 			conn = RunService.RenderStepped:Connect(function(dt)
 				if not neckRef or not neckRef.Parent then stop(); return end
-				t += dt * 7.5
-				neckRef.C0 = origC0 * CFrame.Angles(math.rad(18 * math.sin(t)), 0, math.rad(4.5 * math.cos(t * 0.5)))
+				t += dt * 7.5; neckRef.C0 = origC0 * CFrame.Angles(math.rad(18 * math.sin(t)), 0, math.rad(4.5 * math.cos(t * 0.5)))
 			end)
 		end,
 		destroy = stop,
 	}
 	return headbopCtrl
 end
-
 local function ensureTweenSlop()
 	if tweenslopCtrl then return tweenslopCtrl end
 	local mod = fetchModule(ANIM_BASE_URL .. "R6TweenSlop.lua")
 	if mod and mod.createController then tweenslopCtrl = mod.createController({ speed = 5.0 }); return tweenslopCtrl end
 	local conn, joints = nil, {}
-	local function stop()
-		if conn then conn:Disconnect(); conn = nil end
-		for _, d in pairs(joints) do if d.joint and d.joint.Parent then d.joint.C0 = d.base end end
-		joints = {}
-	end
+	local function stop() if conn then conn:Disconnect(); conn = nil end; for _, d in pairs(joints) do if d.joint and d.joint.Parent then d.joint.C0 = d.base end end; joints = {} end
 	tweenslopCtrl = {
 		setEnabled = function(on)
-			stop()
-			if not on then return end
-			local torso = player.Character and player.Character:FindFirstChild("Torso")
-			if not torso then return end
+			stop(); if not on then return end
+			local torso = player.Character and player.Character:FindFirstChild("Torso"); if not torso then return end
 			for _, name in ipairs({ "Neck", "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip" }) do
-				local j = torso:FindFirstChild(name)
-				if j then joints[name] = { joint = j, base = j.C0 } end
+				local j = torso:FindFirstChild(name); if j then joints[name] = { joint = j, base = j.C0 } end
 			end
 			local t = 0
 			conn = RunService.RenderStepped:Connect(function(dt)
-				t += dt * 5.0
-				local s, c = math.sin(t), math.cos(t)
+				t += dt * 5.0; local s, c = math.sin(t), math.cos(t)
 				if joints["Neck"] and joints["Neck"].joint.Parent then joints["Neck"].joint.C0 = joints["Neck"].base * CFrame.Angles(math.rad(10 * s), math.rad(12 * c), 0) end
 				if joints["Right Shoulder"] and joints["Right Shoulder"].joint.Parent then joints["Right Shoulder"].joint.C0 = joints["Right Shoulder"].base * CFrame.Angles(math.rad(-25 * s), 0, math.rad(15 * c)) end
 				if joints["Left Shoulder"] and joints["Left Shoulder"].joint.Parent then joints["Left Shoulder"].joint.C0 = joints["Left Shoulder"].base * CFrame.Angles(math.rad(25 * s), 0, math.rad(-15 * c)) end
@@ -541,54 +487,33 @@ end
 local botMod = fetchModule(TOOLS_BASE_URL .. "YuriBot.lua")
 if not botMod then
 	local fallbackBot = { enabled = false, followEnabled = false, autoJumpEnabled = false, autoReplyEnabled = true, targetName = "", conns = {}, lastReply = 0, onLog = nil }
-	local function sendMsg(txt)
-		if (os.clock() - fallbackBot.lastReply) < 2.2 then return end
-		fallbackBot.lastReply = os.clock()
-		pcall(function()
-			if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
-				local ch = TextChatService:FindFirstChild("TextChannels")
-				local gen = ch and ch:FindFirstChild("RBXGeneral")
-				if gen and gen.SendAsync then gen:SendAsync(txt); return end
-			end
-			player:Chat(txt)
-		end)
-	end
 	local function onChat(userId, text)
 		if not fallbackBot.enabled or not fallbackBot.autoReplyEnabled or not userId or userId == player.UserId then return end
-		local sender = Players:GetPlayerByUserId(userId)
-		if not sender then return end
+		if (os.clock() - fallbackBot.lastReply) < 2.2 then return end
+		local sender = Players:GetPlayerByUserId(userId); if not sender then return end
 		local low = string.lower(tostring(text or ""))
 		if low == "!oi" or string.find(low, "yuri", 1, true) then
-			task.delay(0.4, function() sendMsg("Opa " .. sender.DisplayName .. "! Yuri Bot v7 online.") end)
+			fallbackBot.lastReply = os.clock(); task.delay(0.4, function() sendChatMsg("Opa " .. sender.DisplayName .. "! Yuri Bot v7.4 ativo.") end)
 		elseif low == "!pula" then
-			local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-			if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+			local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
 		elseif low == "!vem" then
 			fallbackBot.targetName = sender.Name; fallbackBot.followEnabled = true
-			task.delay(0.4, function() sendMsg("Seguindo " .. sender.DisplayName .. "!") end)
-		elseif low == "!fica" then
-			fallbackBot.followEnabled = false
-		elseif low == "!tchau" then
-			triggerEmote("wave")
-		end
+			fallbackBot.lastReply = os.clock(); task.delay(0.4, function() sendChatMsg("Seguindo " .. sender.DisplayName .. "!") end)
+		elseif low == "!fica" then fallbackBot.followEnabled = false
+		elseif low == "!tchau" then triggerEmote("wave") end
 	end
 	function fallbackBot:setEnabled(on)
 		self.enabled = (on == true)
-		for _, c in ipairs(self.conns) do pcall(function() c:Disconnect() end) end
-		table.clear(self.conns)
+		for _, c in ipairs(self.conns) do pcall(function() c:Disconnect() end) end; table.clear(self.conns)
 		if not self.enabled then return end
 		pcall(function()
 			if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
-				table.insert(self.conns, TextChatService.MessageReceived:Connect(function(m)
-					onChat(m.TextSource and m.TextSource.UserId, m.Text)
-				end))
+				table.insert(self.conns, TextChatService.MessageReceived:Connect(function(m) onChat(m.TextSource and m.TextSource.UserId, m.Text) end))
 			end
 		end)
 		task.spawn(function()
 			while self.enabled and not destroyed do
-				local char = player.Character
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local char = player.Character; local hum = char and char:FindFirstChildOfClass("Humanoid"); local root = char and char:FindFirstChild("HumanoidRootPart")
 				if hum and root then
 					if self.followEnabled and self.targetName ~= "" then
 						local tPlr = Players:FindFirstChild(self.targetName)
@@ -605,16 +530,14 @@ if not botMod then
 	botMod = fallbackBot
 end
 
--- Fly + Fling Player + Movimento
+-- Fly + Fling + Movimento
 local flyEnabled, flyConn, flyBV, flyBG = false, nil, nil, nil
 local function setFly(on)
 	flyEnabled = on
 	if flyConn then flyConn:Disconnect(); flyConn = nil end
 	if flyBV then pcall(function() flyBV:Destroy() end); flyBV = nil end
 	if flyBG then pcall(function() flyBG:Destroy() end); flyBG = nil end
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local char = player.Character; local root = char and char:FindFirstChild("HumanoidRootPart"); local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not on then if hum then hum.PlatformStand = false end; return end
 	if not root or not hum then return end
 	hum.PlatformStand = true
@@ -622,8 +545,7 @@ local function setFly(on)
 	flyBG = Instance.new("BodyGyro"); flyBG.MaxTorque = Vector3.new(1e5, 1e5, 1e5); flyBG.P = 3000; flyBG.CFrame = root.CFrame; flyBG.Parent = root
 	flyConn = RunService.RenderStepped:Connect(function()
 		if not flyEnabled or not root.Parent then setFly(false); return end
-		local cam = workspace.CurrentCamera
-		local dir = Vector3.zero
+		local cam = workspace.CurrentCamera; local dir = Vector3.zero
 		if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += cam.CFrame.LookVector end
 		if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= cam.CFrame.LookVector end
 		if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= cam.CFrame.RightVector end
@@ -633,24 +555,19 @@ local function setFly(on)
 		if hum.MoveDirection.Magnitude > 0 and dir.Magnitude == 0 then
 			dir = cam.CFrame:VectorToWorldSpace(Vector3.new(hum.MoveDirection.X, 0, -hum.MoveDirection.Z))
 		end
-		flyBV.Velocity = (dir.Magnitude > 0 and dir.Unit * flySpeed or Vector3.zero)
-		flyBG.CFrame = cam.CFrame
+		flyBV.Velocity = (dir.Magnitude > 0 and dir.Unit * flySpeed or Vector3.zero); flyBG.CFrame = cam.CFrame
 	end)
 end
 
 local function flingPlayer(query)
-	local q = string.lower(tostring(query or ""))
-	local target = nil
+	local q = string.lower(tostring(query or "")); local target = nil
 	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= player then
-			if q == "" or string.find(string.lower(plr.Name), q, 1, true) or string.find(string.lower(plr.DisplayName), q, 1, true) then
-				target = plr; break
-			end
+		if plr ~= player and (q == "" or string.find(string.lower(plr.Name), q, 1, true) or string.find(string.lower(plr.DisplayName), q, 1, true)) then
+			target = plr; break
 		end
 	end
 	if not target or not target.Character then notify("Alvo nao encontrado."); return end
-	local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
-	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local tRoot = target.Character:FindFirstChild("HumanoidRootPart"); local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if not tRoot or not myRoot then return end
 	local oldCF = myRoot.CFrame
 	local bav = Instance.new("BodyAngularVelocity"); bav.AngularVelocity = Vector3.new(0, 9999, 0); bav.MaxTorque = Vector3.new(1e9, 1e9, 1e9); bav.Parent = myRoot
@@ -661,62 +578,27 @@ local function flingPlayer(query)
 		task.wait(0.03)
 	end
 	pcall(function() bav:Destroy() end)
-	myRoot.AssemblyLinearVelocity = Vector3.zero
-	myRoot.CFrame = oldCF + Vector3.new(0, 3, 0)
+	myRoot.AssemblyLinearVelocity = Vector3.zero; myRoot.CFrame = oldCF + Vector3.new(0, 3, 0)
 	notify("Fling aplicado em " .. target.DisplayName)
-end
-
--- Auto Piano
-local pianoMod, pianoPlaying = nil, false
-local PIANO_PRESETS = { ["Escala Do Maior"] = "t y u i o p a s", ["Brilha Brilha"] = "t t o o p p o i i u u y y t" }
-local PIANO_KEYS = { t = Enum.KeyCode.T, y = Enum.KeyCode.Y, u = Enum.KeyCode.U, i = Enum.KeyCode.I, o = Enum.KeyCode.O, p = Enum.KeyCode.P, a = Enum.KeyCode.A, s = Enum.KeyCode.S }
-local function playPianoPreset(name, bpm, onStatus)
-	if not pianoMod then pianoMod = fetchModule(TOOLS_BASE_URL .. "AutoPiano.lua") end
-	if pianoMod and pianoMod.playPreset then pianoMod.playPreset(name, bpm, onStatus); return end
-	local seq = PIANO_PRESETS[name]
-	if not seq or not VirtualInputManager then return end
-	pianoPlaying = false; task.wait(0.05); pianoPlaying = true
-	local delaySec = math.clamp(60 / math.max(tonumber(bpm) or 120, 40), 0.12, 1.2)
-	if onStatus then onStatus("Tocando: " .. name) end
-	task.spawn(function()
-		for tok in string.gmatch(seq, "%S+") do
-			if not pianoPlaying then break end
-			local kc = PIANO_KEYS[string.lower(tok)]
-			if kc then
-				pcall(function()
-					VirtualInputManager:SendKeyEvent(true, kc, false, game)
-					task.wait(0.06)
-					VirtualInputManager:SendKeyEvent(false, kc, false, game)
-				end)
-			end
-			task.wait(delaySec)
-		end
-		pianoPlaying = false
-		if onStatus then onStatus("Pronto") end
-	end)
 end
 
 local noclipConn, infJumpConn, antiAfkConn = nil, nil, nil
 local savedCheckpoints = {}
 local function setNoclip(on)
-	if noclipConn then noclipConn:Disconnect(); noclipConn = nil end
-	if not on then return end
+	if noclipConn then noclipConn:Disconnect(); noclipConn = nil end; if not on then return end
 	noclipConn = RunService.Stepped:Connect(function()
 		local c = player.Character; if not c then return end
 		for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end
 	end)
 end
 local function setInfJump(on)
-	if infJumpConn then infJumpConn:Disconnect(); infJumpConn = nil end
-	if not on then return end
+	if infJumpConn then infJumpConn:Disconnect(); infJumpConn = nil end; if not on then return end
 	infJumpConn = UserInputService.JumpRequest:Connect(function()
-		local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+		local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
 	end)
 end
 local function setAntiAfk(on)
-	if antiAfkConn then antiAfkConn:Disconnect(); antiAfkConn = nil end
-	if not on then return end
+	if antiAfkConn then antiAfkConn:Disconnect(); antiAfkConn = nil end; if not on then return end
 	antiAfkConn = player.Idled:Connect(function()
 		pcall(function() local vu = game:GetService("VirtualUser"); vu:CaptureController(); vu:ClickButton2(Vector2.new()) end)
 	end)
@@ -724,27 +606,23 @@ end
 
 local function selfDestroyHub()
 	if destroyed then return end
-	destroyed = true; pianoPlaying = false; setFly(false)
+	destroyed = true; setFly(false)
 	for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
-	if noclipConn then noclipConn:Disconnect() end
-	if infJumpConn then infJumpConn:Disconnect() end
-	if antiAfkConn then antiAfkConn:Disconnect() end
+	if noclipConn then noclipConn:Disconnect() end; if infJumpConn then infJumpConn:Disconnect() end; if antiAfkConn then antiAfkConn:Disconnect() end
 	if cartoonCtrl and cartoonCtrl.destroy then pcall(cartoonCtrl.destroy) end
 	if headbopCtrl and headbopCtrl.destroy then pcall(headbopCtrl.destroy) end
 	if tweenslopCtrl and tweenslopCtrl.destroy then pcall(tweenslopCtrl.destroy) end
 	if botMod and botMod.destroy then pcall(function() botMod:destroy() end) end
 	HubESP.playersEnabled = false; HubESP.namesEnabled = false; HubESP.metersEnabled = false; HubESP.tracersEnabled = false; HubESP:clear()
 	for _, w in ipairs(floatingWindows) do pcall(function() w:Destroy() end) end
-	pcall(function() clickSound:Destroy() end)
-	pcall(function() screenGui:Destroy() end)
+	pcall(function() clickSound:Destroy() end); pcall(function() screenGui:Destroy() end)
 end
 
 minBtn.MouseButton1Click:Connect(function() playClick(); mainFrame.Visible = false; miniIconBtn.Visible = true end)
 miniIconBtn.MouseButton1Click:Connect(function() playClick(); mainFrame.Visible = true; miniIconBtn.Visible = false end)
 closeBtn.MouseButton1Click:Connect(function() playClick(); selfDestroyHub() end)
 
-local listeningKeybind = false
-local keybindBtnRef = nil
+local listeningKeybind = false; local keybindBtnRef = nil
 trackConn(UserInputService.InputBegan:Connect(function(input, gp)
 	if destroyed then return end
 	if listeningKeybind and input.UserInputType == Enum.UserInputType.Keyboard then
@@ -752,13 +630,11 @@ trackConn(UserInputService.InputBegan:Connect(function(input, gp)
 		if keybindBtnRef then keybindBtnRef.Text = input.KeyCode.Name end
 		notify("Nova tecla: " .. input.KeyCode.Name); return
 	end
-	if not gp and input.KeyCode == hubToggleKey then
-		mainFrame.Visible = not mainFrame.Visible; miniIconBtn.Visible = not mainFrame.Visible
-	end
+	if not gp and input.KeyCode == hubToggleKey then mainFrame.Visible = not mainFrame.Visible; miniIconBtn.Visible = not mainFrame.Visible end
 end))
 
--- Layout
-local sidebar = Instance.new("Frame"); sidebar.Size = UDim2.new(0, 158, 1, -62); sidebar.Position = UDim2.new(0, 10, 0, 54)
+-- Layout com sidebar rolável
+local sidebar = Instance.new("Frame"); sidebar.Size = UDim2.new(0, 162, 1, -62); sidebar.Position = UDim2.new(0, 10, 0, 54)
 sidebar.BackgroundColor3 = activeTheme.side; sidebar.BorderSizePixel = 0; sidebar.Parent = mainFrame
 Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 9); registerTheme("side", sidebar, "BackgroundColor3")
 
@@ -767,10 +643,12 @@ searchBox.BackgroundColor3 = activeTheme.row; searchBox.PlaceholderText = "Busca
 searchBox.Font = Enum.Font.Gotham; searchBox.TextSize = 12; searchBox.ClearTextOnFocus = false; searchBox.Parent = sidebar
 Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 6); registerTheme("row", searchBox, "BackgroundColor3")
 
-local tabList = Instance.new("Frame"); tabList.Size = UDim2.new(1, -14, 1, -48); tabList.Position = UDim2.new(0, 7, 0, 44); tabList.BackgroundTransparency = 1; tabList.Parent = sidebar
+local tabList = Instance.new("ScrollingFrame"); tabList.Size = UDim2.new(1, -14, 1, -48); tabList.Position = UDim2.new(0, 7, 0, 44)
+tabList.BackgroundTransparency = 1; tabList.BorderSizePixel = 0; tabList.ScrollBarThickness = 3
+tabList.AutomaticCanvasSize = Enum.AutomaticSize.Y; tabList.CanvasSize = UDim2.new(0, 0, 0, 0); tabList.Parent = sidebar
 Instance.new("UIListLayout", tabList).Padding = UDim.new(0, 5)
 
-local content = Instance.new("Frame"); content.Size = UDim2.new(1, -184, 1, -62); content.Position = UDim2.new(0, 176, 0, 54)
+local content = Instance.new("Frame"); content.Size = UDim2.new(1, -188, 1, -62); content.Position = UDim2.new(0, 180, 0, 54)
 content.BackgroundColor3 = activeTheme.content; content.BorderSizePixel = 0; content.Parent = mainFrame
 Instance.new("UICorner", content).CornerRadius = UDim.new(0, 9); registerTheme("content", content, "BackgroundColor3")
 
@@ -782,13 +660,11 @@ local function createPage(name)
 	Instance.new("UIListLayout", scroll).Padding = UDim.new(0, 7)
 	pages[name] = scroll; return scroll
 end
-
 local function addSection(parent, text)
 	local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -6, 0, 22); lbl.BackgroundTransparency = 1; lbl.Text = string.upper(text)
 	lbl.TextColor3 = activeTheme.textSoft; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 11; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = parent
 	registerTheme("textSoft", lbl, "TextColor3")
 end
-
 local function addToggle(parent, labelText, initial, cb)
 	local cur = initial or false
 	local row = Instance.new("Frame"); row.Size = UDim2.new(1, -6, 0, 40); row.BackgroundColor3 = activeTheme.row; row.BorderSizePixel = 0; row.Parent = parent
@@ -802,7 +678,6 @@ local function addToggle(parent, labelText, initial, cb)
 	btn.MouseButton1Click:Connect(function() playClick(); cur = not cur; refresh(); notify(labelText .. (cur and " ON" or " OFF")); if cb then pcall(cb, cur) end end)
 	table.insert(searchableRows, { frame = row, name = string.lower(labelText) })
 end
-
 local function addButton(parent, labelText, btnText, cb)
 	local row = Instance.new("Frame"); row.Size = UDim2.new(1, -6, 0, 40); row.BackgroundColor3 = activeTheme.row; row.BorderSizePixel = 0; row.Parent = parent
 	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7); registerTheme("row", row, "BackgroundColor3")
@@ -820,28 +695,13 @@ local gameWindows = {}
 local function openGameWindow(g)
 	if not gameWindows[g.slug] then
 		local win, body = createFloatingWindow("YuriHub_Game_" .. g.slug, g.code .. " • " .. g.name, UDim2.new(0, 320, 0, 240), UDim2.new(0.5, 205, 0.5, -120))
-		local api = { addSection = function(t) addSection(body, t) end, addToggle = function(t, d, cb) addToggle(body, t, d, cb) end, addButton = function(t, b, cb) addButton(body, t, b, cb) end, notify = notify }
 		local mod = fetchModule(GAMES_BASE_URL .. g.slug .. ".lua")
-		if type(mod) == "function" then pcall(function() mod(api) end)
-		elseif g.slug == "mm2" then
-			local autoCoins = false
-			addSection(body, "MM2"); addToggle(body, "Auto Farm Coins", false, function(on) autoCoins = on; task.spawn(function() while autoCoins do local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart"); if r then for _, o in ipairs(workspace:GetDescendants()) do if not autoCoins then break end; if o.Name == "Coin_Server" and o:IsA("BasePart") then r.CFrame = o.CFrame + Vector3.new(0, 2, 0); task.wait(0.28) end end end; task.wait(0.35) end end) end)
-			addButton(body, "TP GunDrop", "Ir", function() local gDrop = workspace:FindFirstChild("GunDrop", true); local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart"); if gDrop and gDrop:IsA("BasePart") and r then r.CFrame = gDrop.CFrame + Vector3.new(0, 3, 0) end end)
-		elseif g.slug == "ftap" then
-			addSection(body, "FTAP"); addButton(body, "Dash Frente", "Dash", function() local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart"); if r then r.AssemblyLinearVelocity = r.CFrame.LookVector * 85 + Vector3.new(0, 12, 0) end end)
-		elseif g.slug == "bladeball" then
-			addSection(body, "Blade Ball"); addButton(body, "Speed 42", "Ativar", function() local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = 42 end end)
-		else
-			addButton(body, "Modulo src/games/" .. g.slug .. ".lua", "OK", function() notify("Modulo pendente") end)
-		end
+		if type(mod) == "function" then pcall(function() mod({ addSection = function(t) addSection(body, t) end, addToggle = function(t, d, cb) addToggle(body, t, d, cb) end, addButton = function(t, b, cb) addButton(body, t, b, cb) end, notify = notify }) end)
+		else addButton(body, "Modulo " .. g.slug .. ".lua", "OK", function() notify("Modulo pronto para subir") end) end
 		gameWindows[g.slug] = win
 	end
 	gameWindows[g.slug].Visible = true
 end
-
-local pianoWin, pianoBody = createFloatingWindow("YuriHub_PianoWin", "Auto Piano v7", UDim2.new(0, 300, 0, 210), UDim2.new(0.5, -510, 0.5, -105))
-for _, preset in ipairs({ "Escala Do Maior", "Brilha Brilha" }) do addButton(pianoBody, preset, "Tocar", function() playPianoPreset(preset, 120) end) end
-addButton(pianoBody, "Parar Piano", "Stop", function() pianoPlaying = false end)
 
 local animWin, animBody = createFloatingWindow("YuriHub_AnimWin", "Animations R6", UDim2.new(0, 315, 0, 240), UDim2.new(0.5, 205, 0.5, 130))
 addToggle(animBody, "TweenSlop R6", false, function(on) ensureTweenSlop().setEnabled(on) end)
@@ -850,30 +710,37 @@ addToggle(animBody, "Cartoon Fall: Andar no ar", false, function(on) ensureCarto
 addToggle(animBody, "Cartoon Fall: Animacao", false, function(on) ensureCartoon().setAnimEnabled(on) end)
 addButton(animBody, "Cartoon Fall: /e wave", "Tchau", function() ensureCartoon().wave() end)
 
-local botWin, botBody = createFloatingWindow("YuriHub_BotWin", "Yuri Bot v7", UDim2.new(0, 325, 0, 255), UDim2.new(0.5, -520, 0.5, 130))
-addToggle(botBody, "Ativar Bot", false, function(on) botMod:setEnabled(on) end)
-addToggle(botBody, "Seguir Alvo", false, function(on) botMod.followEnabled = on end)
-addToggle(botBody, "Auto Jump", false, function(on) botMod.autoJumpEnabled = on end)
-addToggle(botBody, "Auto Responder Chat", true, function(on) botMod.autoReplyEnabled = on end)
-addButton(botBody, "Acenar (/e wave)", "Wave", function() triggerEmote("wave") end)
-
--- Categorias (Main, Games, Visuals, Animations, Movimento, Config, About)
+-- Páginas
 local pMain = createPage("Main")
 addSection(pMain, "Status & Atalhos")
-local statsLbl = Instance.new("TextLabel")
-statsLbl.Size = UDim2.new(1, -6, 0, 36); statsLbl.BackgroundColor3 = activeTheme.row; statsLbl.TextColor3 = Color3.fromRGB(245, 235, 255)
+local statsLbl = Instance.new("TextLabel"); statsLbl.Size = UDim2.new(1, -6, 0, 36); statsLbl.BackgroundColor3 = activeTheme.row; statsLbl.TextColor3 = Color3.fromRGB(245, 235, 255)
 statsLbl.Font = Enum.Font.GothamBold; statsLbl.TextSize = 12; statsLbl.Text = "FPS: -- | Ping: -- ms | Players: --"; statsLbl.Parent = pMain
 Instance.new("UICorner", statsLbl).CornerRadius = UDim.new(0, 7); registerTheme("row", statsLbl, "BackgroundColor3")
 addButton(pMain, "Abrir Janela: Animations R6", "Abrir", function() animWin.Visible = true end)
-addButton(pMain, "Abrir Janela: Auto Piano", "Abrir", function() pianoWin.Visible = true end)
-addButton(pMain, "Abrir Janela: Yuri Bot", "Abrir", function() botWin.Visible = true end)
 addButton(pMain, "Rejoin Servidor", "Rejoin", function() pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player) end) end)
+
+local pBot = createPage("Bot")
+addSection(pBot, "Yuri Companion Bot")
+local botRow = Instance.new("Frame"); botRow.Size = UDim2.new(1, -6, 0, 40); botRow.BackgroundColor3 = activeTheme.row; botRow.BorderSizePixel = 0; botRow.Parent = pBot
+Instance.new("UICorner", botRow).CornerRadius = UDim.new(0, 7); registerTheme("row", botRow, "BackgroundColor3")
+local botTargetBox = Instance.new("TextBox"); botTargetBox.Size = UDim2.new(1, -116, 1, -8); botTargetBox.Position = UDim2.new(0, 8, 0, 4)
+botTargetBox.BackgroundColor3 = activeTheme.content; botTargetBox.PlaceholderText = "Alvo para seguir (ex: nome)"; botTargetBox.Text = ""
+botTargetBox.TextColor3 = Color3.fromRGB(245, 235, 255); botTargetBox.Font = Enum.Font.Gotham; botTargetBox.TextSize = 11; botTargetBox.Parent = botRow
+Instance.new("UICorner", botTargetBox).CornerRadius = UDim.new(0, 6)
+local botSetBtn = Instance.new("TextButton"); botSetBtn.Size = UDim2.new(0, 96, 0, 26); botSetBtn.Position = UDim2.new(1, -104, 0.5, -13)
+botSetBtn.BackgroundColor3 = activeTheme.accentStrong; botSetBtn.Text = "Definir"; botSetBtn.TextColor3 = Color3.fromRGB(255, 255, 255); botSetBtn.Font = Enum.Font.GothamBold; botSetBtn.TextSize = 11; botSetBtn.Parent = botRow
+Instance.new("UICorner", botSetBtn).CornerRadius = UDim.new(0, 6); registerTheme("accentStrong", botSetBtn, "BackgroundColor3")
+botSetBtn.MouseButton1Click:Connect(function() playClick(); botMod.targetName = botTargetBox.Text; notify("Alvo do bot: " .. botTargetBox.Text) end)
+addToggle(pBot, "Ativar Bot", false, function(on) botMod:setEnabled(on) end)
+addToggle(pBot, "Seguir Alvo", false, function(on) botMod.followEnabled = on end)
+addToggle(pBot, "Auto Jump", false, function(on) botMod.autoJumpEnabled = on end)
+addToggle(pBot, "Auto Responder Chat", true, function(on) botMod.autoReplyEnabled = on end)
+addButton(pBot, "Falar no Chat Agora", "Enviar", function() sendChatMsg("Opa, Yuri Bot v7.4 ativo!") end)
+addButton(pBot, "Acenar (/e wave)", "Wave", function() triggerEmote("wave") end)
 
 local pGames = createPage("Games")
 addSection(pGames, "Jogos Suportados")
-for _, g in ipairs(GAME_MODULES) do
-	addButton(pGames, g.code .. " • " .. g.name, "Janela", function() openGameWindow(g) end)
-end
+for _, g in ipairs(GAME_MODULES) do addButton(pGames, g.code .. " • " .. g.name, "Janela", function() openGameWindow(g) end) end
 
 local pVisuals = createPage("Visuals")
 addSection(pVisuals, "ESP & Tracers")
@@ -885,10 +752,8 @@ addToggle(pVisuals, "Trace ESP", false, function(on)
 	HubESP.tracersEnabled = on; HubESP:refresh()
 end)
 local espColBtn = addButton(pVisuals, "Cor do ESP", ESP_COLORS[espColorIdx].name, function()
-	espColorIdx = (espColorIdx % #ESP_COLORS) + 1
-	savedConfig.espColorIdx = espColorIdx; saveConfig()
-	espColBtn.Text = ESP_COLORS[espColorIdx].name
-	HubESP:refresh()
+	espColorIdx = (espColorIdx % #ESP_COLORS) + 1; savedConfig.espColorIdx = espColorIdx; saveConfig()
+	espColBtn.Text = ESP_COLORS[espColorIdx].name; HubESP:refresh()
 end)
 addSection(pVisuals, "Temas")
 addButton(pVisuals, "Tema: Lilas Neon", "Aplicar", function() applyTheme("lilas") end)
@@ -902,29 +767,24 @@ addToggle(pAnim, "Headbop R6", false, function(on) ensureHeadbop().setEnabled(on
 addToggle(pAnim, "Cartoon Fall: Andar no ar (2048)", false, function(on) ensureCartoon().setWalkOnAir(on) end)
 addToggle(pAnim, "Cartoon Fall: Animacao", false, function(on) ensureCartoon().setAnimEnabled(on) end)
 addButton(pAnim, "Cartoon Fall: /e wave", "Tchau", function() ensureCartoon().wave() end)
-addButton(pAnim, "Abrir Janela Flutuante", "Abrir", function() animWin.Visible = true end)
 
 local pMov = createPage("Movimento")
 addSection(pMov, "Fly & Fling")
 addToggle(pMov, "Fly", false, setFly)
 local flySpdBtn = addButton(pMov, "Velocidade do Fly", tostring(flySpeed), function()
-	flySpeed = (flySpeed >= 180) and 45 or (flySpeed + 30)
-	savedConfig.flySpeed = flySpeed; saveConfig()
-	flySpdBtn.Text = tostring(flySpeed)
-	notify("Fly speed: " .. tostring(flySpeed))
+	flySpeed = (flySpeed >= 180) and 45 or (flySpeed + 30); savedConfig.flySpeed = flySpeed; saveConfig()
+	flySpdBtn.Text = tostring(flySpeed); notify("Fly speed: " .. tostring(flySpeed))
 end)
-
 local flingRow = Instance.new("Frame"); flingRow.Size = UDim2.new(1, -6, 0, 40); flingRow.BackgroundColor3 = activeTheme.row; flingRow.BorderSizePixel = 0; flingRow.Parent = pMov
 Instance.new("UICorner", flingRow).CornerRadius = UDim.new(0, 7); registerTheme("row", flingRow, "BackgroundColor3")
 local flingBox = Instance.new("TextBox"); flingBox.Size = UDim2.new(1, -116, 1, -8); flingBox.Position = UDim2.new(0, 8, 0, 4)
-flingBox.BackgroundColor3 = activeTheme.content; flingBox.PlaceholderText = "Nome do player (ou vazio = mais perto)"; flingBox.Text = ""
+flingBox.BackgroundColor3 = activeTheme.content; flingBox.PlaceholderText = "Nome do player (vazio = mais perto)"; flingBox.Text = ""
 flingBox.TextColor3 = Color3.fromRGB(245, 235, 255); flingBox.Font = Enum.Font.Gotham; flingBox.TextSize = 11; flingBox.Parent = flingRow
 Instance.new("UICorner", flingBox).CornerRadius = UDim.new(0, 6)
 local flingBtn = Instance.new("TextButton"); flingBtn.Size = UDim2.new(0, 96, 0, 26); flingBtn.Position = UDim2.new(1, -104, 0.5, -13)
 flingBtn.BackgroundColor3 = activeTheme.accentStrong; flingBtn.Text = "Fling"; flingBtn.TextColor3 = Color3.fromRGB(255, 255, 255); flingBtn.Font = Enum.Font.GothamBold; flingBtn.TextSize = 11; flingBtn.Parent = flingRow
 Instance.new("UICorner", flingBtn).CornerRadius = UDim.new(0, 6); registerTheme("accentStrong", flingBtn, "BackgroundColor3")
 flingBtn.MouseButton1Click:Connect(function() playClick(); flingPlayer(flingBox.Text) end)
-
 addSection(pMov, "Fisica & Checkpoints")
 addToggle(pMov, "Noclip", false, setNoclip)
 addToggle(pMov, "Infinite Jump", false, setInfJump)
@@ -940,8 +800,7 @@ addButton(pConfig, "Carregar Yuri Hub v6", "Legacy", function()
 	for _, url in ipairs(LEGACY_V6_URLS) do
 		local ok, src = pcall(function() return game:HttpGet(url .. "?t=" .. tostring(os.time())) end)
 		if ok and type(src) == "string" and #src > 20 and not src:find("<!DOCTYPE html>", 1, true) then
-			local fn = loadstring(src)
-			if fn then selfDestroyHub(); task.spawn(fn); return end
+			local fn = loadstring(src); if fn then selfDestroyHub(); task.spawn(fn); return end
 		end
 	end
 	notify("v6 nao encontrada")
@@ -949,15 +808,13 @@ end)
 addButton(pConfig, "Self-Destroy", "Remover", selfDestroyHub)
 
 local pAbout = createPage("About")
-addSection(pAbout, "Sobre o Yuri Hub v7")
-local aboutBox = Instance.new("TextLabel")
-aboutBox.Size = UDim2.new(1, -6, 0, 148); aboutBox.BackgroundColor3 = activeTheme.row; aboutBox.TextColor3 = Color3.fromRGB(245, 235, 255)
+addSection(pAbout, "Sobre o Yuri Hub v7.4")
+local aboutBox = Instance.new("TextLabel"); aboutBox.Size = UDim2.new(1, -6, 0, 148); aboutBox.BackgroundColor3 = activeTheme.row; aboutBox.TextColor3 = Color3.fromRGB(245, 235, 255)
 aboutBox.Font = Enum.Font.GothamSemibold; aboutBox.TextSize = 12; aboutBox.TextWrapped = true
-aboutBox.Text = "Yuri Hub v7 • made by giselecorreglian\nRepo: garitogameslive-ui/Yuri-hub-v7\nAbas: Main, Games, Visuals, Animations, Movimento, Config, About\nExtras: Yuri Bot, Auto Piano, ESP/Trace/Meters, Fly, Fling & Legacy v6."
-aboutBox.Parent = pAbout
-Instance.new("UICorner", aboutBox).CornerRadius = UDim.new(0, 8); registerTheme("row", aboutBox, "BackgroundColor3")
+aboutBox.Text = "Yuri Hub v7.4 • made by giselecorreglian\nAbas: Main, Bot, Games, Visuals, Animations, Movimento, Config, About\nInclui: Yuri Bot, ESP/Trace/Meters, TweenSlop R6, Headbop R6, Cartoon Fall, Fly & Fling."
+aboutBox.Parent = pAbout; Instance.new("UICorner", aboutBox).CornerRadius = UDim.new(0, 8); registerTheme("row", aboutBox, "BackgroundColor3")
 
-local tabNames = { "Main", "Games", "Visuals", "Animations", "Movimento", "Config", "About" }
+local tabNames = { "Main", "Bot", "Games", "Visuals", "Animations", "Movimento", "Config", "About" }
 local activePage = "Main"
 local function selectTab(name)
 	activePage = name
@@ -984,12 +841,9 @@ end)
 task.spawn(function()
 	local frames, last = 0, os.clock()
 	trackConn(RunService.RenderStepped:Connect(function()
-		if destroyed then return end
-		frames += 1
-		local now = os.clock()
+		if destroyed then return end; frames += 1; local now = os.clock()
 		if now - last >= 1 then
-			local pingMs = 0
-			pcall(function() pingMs = math.floor(player:GetNetworkPing() * 1000) end)
+			local pingMs = 0; pcall(function() pingMs = math.floor(player:GetNetworkPing() * 1000) end)
 			statsLbl.Text = string.format("FPS: %d | Ping: %d ms | Players: %d | %s", frames, pingMs, #Players:GetPlayers(), GuiService:IsTenFootInterface() and "Console" or (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled and "Mobile" or "PC"))
 			frames = 0; last = now
 		end
@@ -998,4 +852,4 @@ end)
 
 applyTheme(savedConfig.theme)
 selectTab("Main")
-notify("Yuri Hub v7 FULL carregada!")
+notify("Yuri Hub v7.4 carregada!")
