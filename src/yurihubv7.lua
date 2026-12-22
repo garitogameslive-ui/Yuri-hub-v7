@@ -300,6 +300,17 @@ local function fetchModule(url)
 	return okMod and mod or nil
 end
 
+local function triggerEmote(name)
+	pcall(function()
+		if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+			local ch = TextChatService:FindFirstChild("TextChannels")
+			local gen = ch and ch:FindFirstChild("RBXGeneral")
+			if gen and gen.SendAsync then gen:SendAsync("/e " .. name); return end
+		end
+		player:Chat("/e " .. name)
+	end)
+end
+
 -- Visuals: ESP + Trace ESP + Meters ESP
 local hasDrawing = (type(Drawing) == "table" and type(Drawing.new) == "function")
 local HubESP = {
@@ -426,17 +437,6 @@ end
 
 -- Animations: TweenSlop R6, Headbop R6, Cartoon Fall
 local cartoonCtrl, headbopCtrl, tweenslopCtrl = nil, nil, nil
-local function triggerEmote(name)
-	pcall(function()
-		if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
-			local ch = TextChatService:FindFirstChild("TextChannels")
-			local gen = ch and ch:FindFirstChild("RBXGeneral")
-			if gen and gen.SendAsync then gen:SendAsync("/e " .. name); return end
-		end
-		player:Chat("/e " .. name)
-	end)
-end
-
 local function ensureCartoon()
 	if cartoonCtrl then return cartoonCtrl end
 	local mod = fetchModule(ANIM_BASE_URL .. "R6CartoonFall.lua")
@@ -537,6 +537,74 @@ local function ensureTweenSlop()
 	return tweenslopCtrl
 end
 
+-- Yuri Bot (módulo externo com fallback embutido)
+local botMod = fetchModule(TOOLS_BASE_URL .. "YuriBot.lua")
+if not botMod then
+	local fallbackBot = { enabled = false, followEnabled = false, autoJumpEnabled = false, autoReplyEnabled = true, targetName = "", conns = {}, lastReply = 0, onLog = nil }
+	local function sendMsg(txt)
+		if (os.clock() - fallbackBot.lastReply) < 2.2 then return end
+		fallbackBot.lastReply = os.clock()
+		pcall(function()
+			if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+				local ch = TextChatService:FindFirstChild("TextChannels")
+				local gen = ch and ch:FindFirstChild("RBXGeneral")
+				if gen and gen.SendAsync then gen:SendAsync(txt); return end
+			end
+			player:Chat(txt)
+		end)
+	end
+	local function onChat(userId, text)
+		if not fallbackBot.enabled or not fallbackBot.autoReplyEnabled or not userId or userId == player.UserId then return end
+		local sender = Players:GetPlayerByUserId(userId)
+		if not sender then return end
+		local low = string.lower(tostring(text or ""))
+		if low == "!oi" or string.find(low, "yuri", 1, true) then
+			task.delay(0.4, function() sendMsg("Opa " .. sender.DisplayName .. "! Yuri Bot v7 online.") end)
+		elseif low == "!pula" then
+			local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+		elseif low == "!vem" then
+			fallbackBot.targetName = sender.Name; fallbackBot.followEnabled = true
+			task.delay(0.4, function() sendMsg("Seguindo " .. sender.DisplayName .. "!") end)
+		elseif low == "!fica" then
+			fallbackBot.followEnabled = false
+		elseif low == "!tchau" then
+			triggerEmote("wave")
+		end
+	end
+	function fallbackBot:setEnabled(on)
+		self.enabled = (on == true)
+		for _, c in ipairs(self.conns) do pcall(function() c:Disconnect() end) end
+		table.clear(self.conns)
+		if not self.enabled then return end
+		pcall(function()
+			if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+				table.insert(self.conns, TextChatService.MessageReceived:Connect(function(m)
+					onChat(m.TextSource and m.TextSource.UserId, m.Text)
+				end))
+			end
+		end)
+		task.spawn(function()
+			while self.enabled and not destroyed do
+				local char = player.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				if hum and root then
+					if self.followEnabled and self.targetName ~= "" then
+						local tPlr = Players:FindFirstChild(self.targetName)
+						local tRoot = tPlr and tPlr.Character and tPlr.Character:FindFirstChild("HumanoidRootPart")
+						if tRoot and (tRoot.Position - root.Position).Magnitude > 6 then hum:MoveTo(tRoot.Position) end
+					end
+					if self.autoJumpEnabled then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+				end
+				task.wait(0.8)
+			end
+		end)
+	end
+	function fallbackBot:destroy() self:setEnabled(false) end
+	botMod = fallbackBot
+end
+
 -- Fly + Fling Player + Movimento
 local flyEnabled, flyConn, flyBV, flyBG = false, nil, nil, nil
 local function setFly(on)
@@ -547,10 +615,7 @@ local function setFly(on)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not on then
-		if hum then hum.PlatformStand = false end
-		return
-	end
+	if not on then if hum then hum.PlatformStand = false end; return end
 	if not root or not hum then return end
 	hum.PlatformStand = true
 	flyBV = Instance.new("BodyVelocity"); flyBV.MaxForce = Vector3.new(1e5, 1e5, 1e5); flyBV.Velocity = Vector3.zero; flyBV.Parent = root
@@ -573,7 +638,6 @@ local function setFly(on)
 	end)
 end
 
-local selectedFlingTarget = ""
 local function flingPlayer(query)
 	local q = string.lower(tostring(query or ""))
 	local target = nil
@@ -586,14 +650,11 @@ local function flingPlayer(query)
 	end
 	if not target or not target.Character then notify("Alvo nao encontrado."); return end
 	local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
-	local myChar = player.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if not tRoot or not myRoot then return end
-
 	local oldCF = myRoot.CFrame
-	local bav = Instance.new("BodyAngularVelocity")
-	bav.AngularVelocity = Vector3.new(0, 9999, 0); bav.MaxTorque = Vector3.new(1e9, 1e9, 1e9); bav.Parent = myRoot
-	for i = 1, 14 do
+	local bav = Instance.new("BodyAngularVelocity"); bav.AngularVelocity = Vector3.new(0, 9999, 0); bav.MaxTorque = Vector3.new(1e9, 1e9, 1e9); bav.Parent = myRoot
+	for _ = 1, 14 do
 		if not tRoot.Parent or not myRoot.Parent then break end
 		myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, -1.2)
 		myRoot.AssemblyLinearVelocity = (tRoot.Position - myRoot.Position).Unit * 140 + Vector3.new(0, 95, 0)
@@ -671,6 +732,7 @@ local function selfDestroyHub()
 	if cartoonCtrl and cartoonCtrl.destroy then pcall(cartoonCtrl.destroy) end
 	if headbopCtrl and headbopCtrl.destroy then pcall(headbopCtrl.destroy) end
 	if tweenslopCtrl and tweenslopCtrl.destroy then pcall(tweenslopCtrl.destroy) end
+	if botMod and botMod.destroy then pcall(function() botMod:destroy() end) end
 	HubESP.playersEnabled = false; HubESP.namesEnabled = false; HubESP.metersEnabled = false; HubESP.tracersEnabled = false; HubESP:clear()
 	for _, w in ipairs(floatingWindows) do pcall(function() w:Destroy() end) end
 	pcall(function() clickSound:Destroy() end)
@@ -788,6 +850,13 @@ addToggle(animBody, "Cartoon Fall: Andar no ar", false, function(on) ensureCarto
 addToggle(animBody, "Cartoon Fall: Animacao", false, function(on) ensureCartoon().setAnimEnabled(on) end)
 addButton(animBody, "Cartoon Fall: /e wave", "Tchau", function() ensureCartoon().wave() end)
 
+local botWin, botBody = createFloatingWindow("YuriHub_BotWin", "Yuri Bot v7", UDim2.new(0, 325, 0, 255), UDim2.new(0.5, -520, 0.5, 130))
+addToggle(botBody, "Ativar Bot", false, function(on) botMod:setEnabled(on) end)
+addToggle(botBody, "Seguir Alvo", false, function(on) botMod.followEnabled = on end)
+addToggle(botBody, "Auto Jump", false, function(on) botMod.autoJumpEnabled = on end)
+addToggle(botBody, "Auto Responder Chat", true, function(on) botMod.autoReplyEnabled = on end)
+addButton(botBody, "Acenar (/e wave)", "Wave", function() triggerEmote("wave") end)
+
 -- Categorias (Main, Games, Visuals, Animations, Movimento, Config, About)
 local pMain = createPage("Main")
 addSection(pMain, "Status & Atalhos")
@@ -797,6 +866,7 @@ statsLbl.Font = Enum.Font.GothamBold; statsLbl.TextSize = 12; statsLbl.Text = "F
 Instance.new("UICorner", statsLbl).CornerRadius = UDim.new(0, 7); registerTheme("row", statsLbl, "BackgroundColor3")
 addButton(pMain, "Abrir Janela: Animations R6", "Abrir", function() animWin.Visible = true end)
 addButton(pMain, "Abrir Janela: Auto Piano", "Abrir", function() pianoWin.Visible = true end)
+addButton(pMain, "Abrir Janela: Yuri Bot", "Abrir", function() botWin.Visible = true end)
 addButton(pMain, "Rejoin Servidor", "Rejoin", function() pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player) end) end)
 
 local pGames = createPage("Games")
@@ -853,7 +923,7 @@ Instance.new("UICorner", flingBox).CornerRadius = UDim.new(0, 6)
 local flingBtn = Instance.new("TextButton"); flingBtn.Size = UDim2.new(0, 96, 0, 26); flingBtn.Position = UDim2.new(1, -104, 0.5, -13)
 flingBtn.BackgroundColor3 = activeTheme.accentStrong; flingBtn.Text = "Fling"; flingBtn.TextColor3 = Color3.fromRGB(255, 255, 255); flingBtn.Font = Enum.Font.GothamBold; flingBtn.TextSize = 11; flingBtn.Parent = flingRow
 Instance.new("UICorner", flingBtn).CornerRadius = UDim.new(0, 6); registerTheme("accentStrong", flingBtn, "BackgroundColor3")
-flingBtn.MouseButton1Click:Connect(function() playClick(); selectedFlingTarget = flingBox.Text; flingPlayer(selectedFlingTarget) end)
+flingBtn.MouseButton1Click:Connect(function() playClick(); flingPlayer(flingBox.Text) end)
 
 addSection(pMov, "Fisica & Checkpoints")
 addToggle(pMov, "Noclip", false, setNoclip)
@@ -883,7 +953,7 @@ addSection(pAbout, "Sobre o Yuri Hub v7")
 local aboutBox = Instance.new("TextLabel")
 aboutBox.Size = UDim2.new(1, -6, 0, 148); aboutBox.BackgroundColor3 = activeTheme.row; aboutBox.TextColor3 = Color3.fromRGB(245, 235, 255)
 aboutBox.Font = Enum.Font.GothamSemibold; aboutBox.TextSize = 12; aboutBox.TextWrapped = true
-aboutBox.Text = "Yuri Hub v7 • made by giselecorreglian\nRepo: garitogameslive-ui/Yuri-hub-v7\nAbas: Main, Games, Visuals, Animations, Movimento, Config, About\nExtras que voce pode subir: src/games/*.lua, src/anim/*.lua, src/tools/AutoPiano.lua"
+aboutBox.Text = "Yuri Hub v7 • made by giselecorreglian\nRepo: garitogameslive-ui/Yuri-hub-v7\nAbas: Main, Games, Visuals, Animations, Movimento, Config, About\nExtras: Yuri Bot, Auto Piano, ESP/Trace/Meters, Fly, Fling & Legacy v6."
 aboutBox.Parent = pAbout
 Instance.new("UICorner", aboutBox).CornerRadius = UDim.new(0, 8); registerTheme("row", aboutBox, "BackgroundColor3")
 
