@@ -1,0 +1,546 @@
+html_content = """<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yuri Hub v7 — Garito Games</title>
+  <style>
+    :root {
+      --bg: #110a1b;
+      --panel: #1a1027;
+      --panel-2: #211531;
+      --row: #2d1c42;
+      --accent: #a855f7;
+      --accent-strong: #7c3aed;
+      --text: #f5ebff;
+      --soft: #d8b4fe;
+      --border: rgba(168, 85, 247, 0.35);
+      --ok: #22c55e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #281442 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 28px 18px 64px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 22px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 999px;
+      border: 2px solid var(--accent);
+      background: linear-gradient(135deg, var(--accent-strong), var(--accent));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 20px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: 0.2px;
+    }
+
+    .sub {
+      margin: 4px 0 0;
+      color: var(--soft);
+      font-size: 13px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      color: #fff;
+      background: var(--accent-strong);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    button:hover { background: var(--accent); transform: translateY(-1px); }
+    button.ghost {
+      background: var(--row);
+      color: var(--soft);
+      border: 1px solid var(--border);
+    }
+
+    .card {
+      margin-top: 18px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      color: var(--soft);
+    }
+
+    .loadstring-box {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      overflow-x: auto;
+    }
+
+    code.cmd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      color: #fff;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .grid {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .file-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .file-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .file-path {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(168, 85, 247, 0.2);
+      color: var(--soft);
+      border: 1px solid var(--border);
+    }
+
+    .file-desc {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--soft);
+      line-height: 1.4;
+    }
+
+    .file-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: auto;
+    }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      background: var(--panel-2);
+      border: 1px solid var(--accent);
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Modal de código */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 4, 12, 0.78);
+      display: none;
+      place-items: center;
+      padding: 18px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: grid; }
+
+    .modal {
+      width: min(860px, 100%);
+      max-height: 85vh;
+      background: var(--panel);
+      border: 1px solid var(--accent);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-head strong {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13.5px;
+    }
+
+    pre {
+      margin: 0;
+      padding: 16px 18px;
+      overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #f5ebff;
+      background: #120b1d;
+    }
+
+    .credit {
+      margin-top: 22px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--soft);
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="avatar">Y7</div>
+        <div>
+          <h1>Yuri Hub v7 — Repo Installer</h1>
+          <p class="sub">garitogameslive-ui/Yuri-Hub-v7 • made by <strong>giselecorreglian</strong></p>
+        </div>
+      </div>
+      <div class="actions">
+        <button onclick="copyLoadstring()">Copiar Loadstring</button>
+        <button class="ghost" onclick="downloadAllJson()">Baixar Manifest (.json)</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>Loadstring Oficial (branch main)</h2>
+      <div class="loadstring-box">
+        <code class="cmd" id="loadstringCmd">loadstring(game:HttpGet("https://raw.githubusercontent.com/garitogameslive-ui/Yuri-Hub-v7/main/src/LoadingScreenYuriHubV7.lua?t=" .. tostring(os.time())))()</code>
+        <button onclick="copyLoadstring()">Copiar</button>
+      </div>
+    </section>
+
+    <section class="grid" id="filesGrid"></section>
+
+    <p class="credit">Yuri Hub v7 • Ícone: rbxassetid://81069588413317 • Garito Games</p>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop" onclick="closeModal(event)">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <strong id="modalTitle">arquivo.lua</strong>
+        <div style="display:flex;gap:8px;">
+          <button onclick="copyModalCode()">Copiar Código</button>
+          <button class="ghost" onclick="closeModal()">Fechar</button>
+        </div>
+      </div>
+      <pre id="modalCode"></pre>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Copiado!</div>
+
+  <script>
+    const REPO_FILES = [
+      {
+        path: "src/LoadingScreenYuriHubV7.lua",
+        tag: "Loader",
+        desc: "Intro 'made by' -> 'giselecorreglian', tela de loading com ícone e chamada do yurihubv7.lua.",
+        code: `local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+
+local ICON_ASSET_ID = "rbxassetid://81069588413317"
+local HUB_URL = "https://raw.githubusercontent.com/garitogameslive-ui/Yuri-Hub-v7/main/src/yurihubv7.lua"
+local LOAD_DURATION = 2.0
+
+local player = Players.LocalPlayer
+if not player then return end
+local playerGui = player:WaitForChild("PlayerGui")
+
+local oldLoading = playerGui:FindFirstChild("LoadingScreenYuriHubV7")
+if oldLoading then oldLoading:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "LoadingScreenYuriHubV7"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 100
+gui.Parent = playerGui
+-- (Cole o restante do LoadingScreenYuriHubV7.lua aqui)`
+      },
+      {
+        path: "src/anim/R6Headbop.lua",
+        tag: "Anim R6",
+        desc: "Controlador de animação Headbop para personagens R6 com restauração do Neck.C0.",
+        code: `local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local M = {}
+
+function M.createController(opts)
+\topts = opts or {}
+\tlocal speed = opts.speed or 7.5
+\tlocal amp = math.rad(opts.angle or 18)
+\tlocal player = Players.LocalPlayer
+\tlocal active, conn, origC0, neckRef = false, nil, nil, nil
+
+\tlocal function stop()
+\t\tactive = false
+\t\tif conn then conn:Disconnect(); conn = nil end
+\t\tif neckRef and neckRef.Parent and origC0 then neckRef.C0 = origC0 end
+\t\tneckRef, origC0 = nil, nil
+\tend
+
+\treturn {
+\t\tsetEnabled = function(on)
+\t\t\tif not on then stop(); return true end
+\t\t\tstop()
+\t\t\tlocal torso = player.Character and player.Character:FindFirstChild("Torso")
+\t\t\tlocal neck = torso and torso:FindFirstChild("Neck")
+\t\t\tif not neck then return false end
+\t\t\tneckRef, origC0, active = neck, neck.C0, true
+\t\t\tlocal t = 0
+\t\t\tconn = RunService.RenderStepped:Connect(function(dt)
+\t\t\t\tif not active or not neckRef or not neckRef.Parent then stop(); return end
+\t\t\t\tt += dt * speed
+\t\t\t\tneckRef.C0 = origC0 * CFrame.Angles(math.sin(t) * amp, 0, math.cos(t * 0.5) * (amp * 0.25))
+\t\t\tend)
+\t\t\treturn true
+\t\tend,
+\t\tdestroy = stop,
+\t}
+end
+
+return M`
+      },
+      {
+        path: "src/anim/R6TweenSlop.lua",
+        tag: "Anim R6",
+        desc: "Animação procedural R6 em joints do Torso com retorno suave ao C0 original.",
+        code: `local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local M = {}
+function M.createController(opts)
+\tlocal speed = (opts and opts.speed) or 5.0
+\tlocal player = Players.LocalPlayer
+\tlocal active, conn, joints = false, nil, {}
+\tlocal function stop()
+\t\tactive = false
+\t\tif conn then conn:Disconnect(); conn = nil end
+\t\tfor _, d in pairs(joints) do if d.joint and d.joint.Parent then d.joint.C0 = d.base end end
+\t\tjoints = {}
+\tend
+\treturn {
+\t\tsetEnabled = function(on)
+\t\t\tif not on then stop(); return true end
+\t\t\tstop()
+\t\t\tlocal torso = player.Character and player.Character:FindFirstChild("Torso")
+\t\t\tif not torso then return false end
+\t\t\tfor _, name in ipairs({ "Neck", "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip" }) do
+\t\t\t\tlocal j = torso:FindFirstChild(name)
+\t\t\t\tif j then joints[name] = { joint = j, base = j.C0 } end
+\t\t\tend
+\t\t\tactive = true; local t = 0
+\t\t\tconn = RunService.RenderStepped:Connect(function(dt)
+\t\t\t\tif not active then stop(); return end
+\t\t\t\tt += dt * speed
+\t\t\t\tif joints["Neck"] then joints["Neck"].joint.C0 = joints["Neck"].base * CFrame.Angles(math.rad(10 * math.sin(t)), math.rad(12 * math.cos(t)), 0) end
+\t\t\tend)
+\t\t\treturn true
+\t\tend,
+\t\tdestroy = stop,
+\t}
+end
+return M`
+      },
+      {
+        path: "src/anim/R6CartoonFall.lua",
+        tag: "Anim R6",
+        desc: "Plataforma invisível 2048x0.8x2048 para andar no ar + animação e /e wave.",
+        code: `-- Veja o código completo em src/anim/R6CartoonFall.lua no chat.`
+      },
+      {
+        path: "src/tools/AutoPiano.lua",
+        tag: "Tool",
+        desc: "Sequenciador de presets para piano no Roblox usando VirtualInputManager.",
+        code: `-- Veja o código completo em src/tools/AutoPiano.lua no chat.`
+      },
+      {
+        path: "src/games/mm2.lua",
+        tag: "Game",
+        desc: "Murder Mystery 2: Auto Farm Coins, TP GunDrop e TP Lobby.",
+        code: `-- Veja o código completo em src/games/mm2.lua no chat.`
+      },
+      {
+        path: "src/games/ftap.lua",
+        tag: "Game",
+        desc: "Fling Things and People: Dash Frente, Super Jump e Reset.",
+        code: `-- Veja o código completo em src/games/ftap.lua no chat.`
+      },
+      {
+        path: "src/games/bladeball.lua",
+        tag: "Game",
+        desc: "Blade Ball: Speed Boost (42) e Reset.",
+        code: `-- Veja o código completo em src/games/bladeball.lua no chat.`
+      },
+      {
+        path: "src/legacy/yurihubv6.lua",
+        tag: "Legacy",
+        desc: "Fallback para carregar yurihubv6.lua dos repositórios murder-mystery-2 / Yuri-Hub-v6.",
+        code: `local HUB_URLS = {
+\t"https://raw.githubusercontent.com/garitogameslive-ui/murder-mystery-2/main/src/yurihubv6.lua",
+\t"https://raw.githubusercontent.com/garitogameslive-ui/Yuri-Hub-v6/main/src/yurihubv6.lua",
+}
+for _, baseUrl in ipairs(HUB_URLS) do
+\tlocal ok, src = pcall(function() return game:HttpGet(baseUrl .. "?t=" .. tostring(os.time())) end)
+\tif ok and type(src) == "string" and #src > 20 and not src:find("<!DOCTYPE html>", 1, true) then
+\t\tlocal fn = loadstring(src)
+\t\tif fn then task.spawn(fn); return end
+\tend
+end
+warn("[YuriHubV6 Legacy] Falha ao baixar yurihubv6.lua")`
+      }
+    ];
+
+    const grid = document.getElementById("filesGrid");
+    let currentModalCode = "";
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.remove("show"), 2000);
+    }
+
+    function copyText(text, label) {
+      navigator.clipboard?.writeText(text).then(() => showToast(label + " copiado!")).catch(() => showToast("Falha ao copiar"));
+    }
+
+    function copyLoadstring() {
+      copyText(document.getElementById("loadstringCmd").textContent.trim(), "Loadstring");
+    }
+
+    function openModal(idx) {
+      const item = REPO_FILES[idx];
+      currentModalCode = item.code;
+      document.getElementById("modalTitle").textContent = item.path;
+      document.getElementById("modalCode").textContent = item.code;
+      document.getElementById("modalBackdrop").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("modalBackdrop").classList.remove("open");
+    }
+
+    function copyModalCode() {
+      copyText(currentModalCode, "Código");
+    }
+
+    function downloadAllJson() {
+      const blob = new Blob([JSON.stringify({ repo: "garitogameslive-ui/Yuri-Hub-v7", author: "giselecorreglian", files: REPO_FILES }, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "yuri-hub-v7-manifest.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Manifest baixado!");
+    }
+
+    REPO_FILES.forEach((f, idx) => {
+      const card = document.createElement("div");
+      card.className = "file-card";
+      card.innerHTML = `
+        <div class="file-top">
+          <span class="file-path">${f.path}</span>
+          <span class="badge">${f.tag}</span>
+        </div>
+        <p class="file-desc">${f.desc}</p>
+        <div class="file-actions">
+          <button onclick="openModal(${idx})">Ver Código</button>
+          <button class="ghost" onclick="copyText(REPO_FILES[${idx}].code, '${f.path}')">Copiar</button>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  </script>
+</body>
+</html>
+"""
+
+with open("yuri-hub-v7.html", "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+print("yuri-hub-v7.html gerado com sucesso!")
